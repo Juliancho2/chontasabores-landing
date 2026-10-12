@@ -29,7 +29,7 @@ import { whatsappUrl } from "../data/site";
   <header class="top">
     <div class="top__txt">
       <span class="hand kicker">Tu pedido</span>
-      <p class="sub">Revisa y envíalo por WhatsApp</p>
+      <p class="sub">Paga en línea o envíalo por WhatsApp</p>
     </div>
     <button class="x" type="button" data-close aria-label="Cerrar el carrito"
       >✕</button
@@ -43,11 +43,42 @@ import { whatsappUrl } from "../data/site";
     Añade productos desde la sección <em>Nuestros productos</em>.
   </p>
 
+  <section class="co" data-co hidden>
+    <span class="hand co__k">Datos de entrega</span>
+    <p class="co__res" data-co-res></p>
+    <form class="co__form" data-co-form novalidate>
+      <label class="fld">
+        <span>Nombre y apellido</span>
+        <input name="nombre" type="text" autocomplete="name" maxlength="80" required />
+      </label>
+      <label class="fld">
+        <span>Celular (WhatsApp)</span>
+        <input name="celular" type="tel" inputmode="tel" autocomplete="tel" maxlength="16" required />
+      </label>
+      <label class="fld">
+        <span>Correo</span>
+        <input name="email" type="email" autocomplete="email" maxlength="120" required />
+      </label>
+      <label class="fld">
+        <span>Ciudad</span>
+        <input name="ciudad" type="text" autocomplete="address-level2" maxlength="60" required />
+      </label>
+      <label class="fld">
+        <span>Dirección o nota <em>(opcional)</em></span>
+        <textarea name="nota" rows="2" maxlength="300"></textarea>
+      </label>
+      <p class="co__err" data-co-err hidden></p>
+      <button class="btn co__pay" type="submit">Pagar con Wompi</button>
+      <button class="clear" type="button" data-co-back>Volver al carrito</button>
+    </form>
+  </section>
+
   <footer class="foot">
     <div class="foot__row">
       <span class="foot__label">Total <em data-units>0 unidades</em></span>
       <strong class="foot__total display" data-total-cart>$0</strong>
     </div>
+    <button class="btn co-btn" type="button" data-pay>Pagar en línea</button>
     <a
       class="btn wa"
       data-wa-link
@@ -233,6 +264,7 @@ import { whatsappUrl } from "../data/site";
 
   function abrir(on: boolean) {
     if (!drawer || !scrim || !fab) return;
+    if (on) co(false);
     drawer.classList.toggle("is-on", on);
     scrim.classList.toggle("is-on", on);
     drawer.setAttribute("aria-hidden", String(!on));
@@ -240,6 +272,85 @@ import { whatsappUrl } from "../data/site";
     document.documentElement.classList.toggle("cart-open", on);
     if (on) q<HTMLButtonElement>(".x", drawer)?.focus();
   }
+
+  /* ---------- checkout (pago en línea) ---------- */
+  const emailOk = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
+
+  function co(on: boolean) {
+    const sec = q<HTMLElement>("[data-co]");
+    if (!sec || !drawer) return;
+    sec.hidden = !on;
+    drawer.classList.toggle("co-on", on);
+    const resumen = q<HTMLElement>("[data-co-res]");
+    if (on && resumen) {
+      const count = lineas.reduce((a, l) => a + l.qty, 0);
+      const total = lineas.reduce((a, l) => a + precioDe(l) * l.qty, 0);
+      resumen.textContent = `${count} ${count === 1 ? "unidad" : "unidades"} · ${money(total)}`;
+    }
+    if (on) sec.querySelector<HTMLInputElement>('input[name="nombre"]')?.focus();
+  }
+
+  function coError(msg: string) {
+    const errEl = q<HTMLElement>("[data-co-err]");
+    if (errEl) {
+      errEl.textContent = msg;
+      errEl.hidden = false;
+    }
+  }
+
+  q<HTMLFormElement>("[data-co-form]")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.currentTarget as HTMLFormElement;
+    const btn = q<HTMLButtonElement>(".co__pay", form);
+    const errEl = q<HTMLElement>("[data-co-err]");
+    if (errEl) errEl.hidden = true;
+
+    const fd = new FormData(form);
+    const cliente = {
+      nombre: String(fd.get("nombre") || "").trim(),
+      celular: String(fd.get("celular") || "").trim(),
+      email: String(fd.get("email") || "").trim(),
+      ciudad: String(fd.get("ciudad") || "").trim(),
+      nota: String(fd.get("nota") || "").trim(),
+    };
+
+    if (cliente.nombre.length < 3) return coError("Escribe tu nombre completo.");
+    if (!/^[\d\s+()-]{7,16}$/.test(cliente.celular))
+      return coError("El celular no parece válido.");
+    if (!emailOk(cliente.email)) return coError("El correo no parece válido.");
+    if (cliente.ciudad.length < 2) return coError("Indica tu ciudad.");
+    if (!lineas.length) return coError("Tu carrito está vacío.");
+
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Conectando con Wompi…";
+    }
+    try {
+      const res = await fetch("/api/pagos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: lineas.map((l) => ({ k: l.k, qty: l.qty })),
+          cliente,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        url?: string;
+        error?: string;
+      };
+      if (res.ok && data.url) {
+        window.location.assign(data.url); // checkout de Wompi
+        return;
+      }
+      coError(data.error || "No pudimos iniciar el pago. Intenta de nuevo.");
+    } catch {
+      coError("Sin conexión con el servidor. Revisa tu internet.");
+    }
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Pagar con Wompi";
+    }
+  });
 
   /* ---------- eventos ---------- */
   document.addEventListener("click", (e) => {
@@ -273,6 +384,13 @@ import { whatsappUrl } from "../data/site";
       render();
       return;
     }
+
+    if (t.closest("[data-pay]")) {
+      if (!lineas.length) return;
+      co(true);
+      return;
+    }
+    if (t.closest("[data-co-back]")) return co(false);
 
     if (t.closest("[data-open]")) return abrir(true);
     if (t.closest("[data-close]")) return abrir(false);
@@ -612,6 +730,91 @@ import { whatsappUrl } from "../data/site";
     text-decoration: underline;
     cursor: pointer;
     padding: 4px;
+  }
+
+  .co-btn {
+    width: 100%;
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  .co {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .co[hidden] {
+    display: none;
+  }
+  .drawer.co-on .lines,
+  .drawer.co-on .empty,
+  .drawer.co-on .foot {
+    display: none;
+  }
+  .co__k {
+    display: block;
+    font-size: 24px;
+    color: var(--purple);
+    line-height: 1;
+  }
+  .co__res {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 800;
+    color: #6a4a70;
+    font-variant-numeric: tabular-nums;
+  }
+  .co__form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .fld {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12.5px;
+    font-weight: 800;
+    color: #6a4a70;
+  }
+  .fld em {
+    font-style: normal;
+    font-weight: 700;
+    color: #8a7090;
+  }
+  .fld input,
+  .fld textarea {
+    font: inherit;
+    font-size: 14px;
+    color: var(--ink);
+    background: var(--card);
+    border: 2px solid rgba(42, 18, 48, 0.55);
+    border-radius: 12px;
+    padding: 9px 11px;
+    resize: vertical;
+  }
+  .fld input:focus-visible,
+  .fld textarea:focus-visible {
+    outline: 3px solid var(--coral);
+    outline-offset: 2px;
+  }
+  .co__err {
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 800;
+    color: var(--coral);
+  }
+  .co__pay {
+    width: 100%;
+    background: var(--coral);
+    color: #fff;
+  }
+  .co__pay:disabled {
+    opacity: 0.6;
+    pointer-events: none;
   }
 
   :global(html.cart-open) {

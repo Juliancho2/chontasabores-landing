@@ -1,0 +1,225 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import WhatsappIcon from '../../components/WhatsappIcon.astro';
+import { buscarOrden, type Orden } from '../../data/ordenes';
+import { waLink } from '../../data/site';
+
+export const prerender = false;
+
+const referencia = (Astro.url.searchParams.get('ref') ?? '').trim();
+
+let orden: Orden | null = null;
+let errorLectura = false;
+try {
+  orden = referencia ? await buscarOrden(referencia) : null;
+} catch (e) {
+  console.error(e);
+  errorLectura = true;
+}
+
+const cop = new Intl.NumberFormat('es-CO');
+const money = (n: number) => '$' + cop.format(n);
+
+const pagada = orden?.estado === 'pagada';
+const pendiente = orden?.estado === 'pendiente' || (!orden && !errorLectura && !!referencia);
+
+let mensajeWA = '¡Hola, Chonta Sabores! Tengo una consulta sobre mi pedido por la página.';
+if (orden) {
+  const lineas = (orden.items ?? [])
+    .map(
+      (l, i) =>
+        `${i + 1}. ${l.nombre} — ${l.size}\n   ${l.qty} ${l.qty === 1 ? 'unidad' : 'unidades'} × ${money(
+          l.mayor > 0 && l.qty >= 6 ? l.mayor : l.unit,
+        )} = ${money((l.mayor > 0 && l.qty >= 6 ? l.mayor : l.unit) * l.qty)}`,
+    )
+    .join('\n');
+  const c = orden.cliente ?? { nombre: '', celular: '', ciudad: '', nota: '' };
+  mensajeWA = pagada
+    ? [
+        `¡Hola, Chonta Sabores! Acabo de pagar el pedido ${orden.referencia} por la página.`,
+        '',
+        lineas || '',
+        '',
+        `Total pagado: ${money(orden.total_cents)} · ${orden.unidades} ${orden.unidades === 1 ? 'unidad' : 'unidades'}`,
+        '',
+        'Datos de entrega:',
+        `${c.nombre} · ${c.celular}`,
+        c.nota ? `${c.ciudad} — ${c.nota}` : c.ciudad,
+        '',
+        'Quiero confirmar el envío. ¡Gracias!',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    : `¡Hola, Chonta Sabores! Inicié el pago del pedido ${orden.referencia} por la página pero quiero confirmar el estado. ¿Me ayudan? ¡Gracias!`;
+}
+
+const waUrl = waLink(mensajeWA);
+---
+
+<Layout
+  title={`Pago ${pagada ? 'aprobado' : 'en proceso'} · Chonta Sabores`}
+  description="Resultado del pago de tu pedido en Chonta Sabores."
+>
+  <main class="res">
+    <section class="cja">
+      <span class="hand kicker">{pagada ? 'Pedido confirmado' : pendiente ? 'Estamos en eso' : 'Pago no completado'}</span>
+
+      {
+        pagada ? (
+          <h1 class="display t">¡Pago aprobado!</h1>
+        ) : pendiente ? (
+          <h1 class="display t">Confirmando tu pago…</h1>
+        ) : (
+          <h1 class="display t">El pago no se completó</h1>
+        )
+      }
+
+      {referencia && (
+        <p class="ref">
+          Pedido <strong>#{referencia}</strong>
+        </p>
+      )}
+
+      {pagada && orden && (
+        <ul class="ls">
+          {(orden.items ?? []).map((l) => (
+            <li>
+              <span>
+                {l.qty} × {l.nombre} <em>({l.size})</em>
+              </span>
+              <strong>{money((l.mayor > 0 && l.qty >= 6 ? l.mayor : l.unit) * l.qty)}</strong>
+            </li>
+          ))}
+          <li class="tot">
+            <span>
+              Total pagado · {orden.unidades} {orden.unidades === 1 ? 'unidad' : 'unidades'}
+            </span>
+            <strong class="display">{money(orden.total_cents)}</strong>
+          </li>
+        </ul>
+      )}
+
+      <p class="msg">
+        {pagada
+          ? 'Tu pago quedó registrado. Escríbenos por WhatsApp para coordinar el envío y listo.'
+          : pendiente
+            ? 'Si ya pagaste, puede tardar unos minutos en confirmarse. Puedes actualizar o escribirnos directamente.'
+            : 'Puede que el pago se haya cancelado o rechazado. Si ya pagaste o tienes dudas, escríbenos por WhatsApp.'}
+      </p>
+
+      <div class="acts">
+        <a class="btn wa" href={waUrl} target="_blank" rel="noopener noreferrer">
+          <WhatsappIcon size={18} />
+          {pagada ? 'Confirmar mi pedido en WhatsApp' : 'Escribir por WhatsApp'}
+        </a>
+        {!pagada && (
+          <a class="btn ghost" href={Astro.url.pathname + (referencia ? `?ref=${referencia}` : '')}>
+            Actualizar estado
+          </a>
+        )}
+        <a class="volver" href="/">← Seguir comprando</a>
+      </div>
+
+      {errorLectura && <p class="err">No pudimos leer el estado del pedido ahora mismo. Intenta actualizar.</p>}
+    </section>
+  </main>
+
+  {
+    pagada && (
+      <script is:inline define:vars={{ clave: 'chonta-carrito-v1' }}>
+        try {
+          localStorage.removeItem(clave);
+        } catch {}
+      </script>
+    )
+  }
+</Layout>
+
+<style>
+  .res {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 64px 20px;
+    background: var(--kraft, #f6ead6);
+  }
+  .cja {
+    width: min(560px, 100%);
+    background: var(--cream, #fff8ec);
+    border: 3px solid var(--ink, #2a1230);
+    border-radius: 22px;
+    box-shadow: 10px 10px 0 var(--ink, #2a1230);
+    padding: 34px 30px;
+  }
+  .t {
+    font-size: clamp(30px, 5vw, 42px);
+    line-height: 1.05;
+    margin: 6px 0 10px;
+  }
+  .ref {
+    font-size: 14px;
+    font-weight: 700;
+    color: #6a4a70;
+  }
+  .ls {
+    list-style: none;
+    margin: 18px 0;
+    padding: 14px 16px;
+    border: 2px dashed rgba(42, 18, 48, 0.4);
+    border-radius: 16px;
+    display: grid;
+    gap: 10px;
+  }
+  .ls li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 15px;
+  }
+  .ls em {
+    font-style: normal;
+    font-weight: 700;
+    color: #6a4a70;
+  }
+  .ls .tot {
+    border-top: 2px dashed rgba(42, 18, 48, 0.4);
+    padding-top: 10px;
+    align-items: baseline;
+  }
+  .ls .tot strong {
+    font-size: 24px;
+  }
+  .msg {
+    font-size: 15px;
+    line-height: 1.5;
+    margin: 6px 0 20px;
+  }
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+  .btn.ghost {
+    background: transparent;
+    border: 2px solid var(--ink, #2a1230);
+    color: var(--ink, #2a1230);
+  }
+  .volver {
+    margin-left: auto;
+    font-size: 14px;
+    font-weight: 800;
+    color: #6a4a70;
+  }
+  .err {
+    margin-top: 14px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--coral, #f04c43);
+  }
+  @media (max-width: 520px) {
+    .volver {
+      margin-left: 0;
+    }
+  }
+</style>
