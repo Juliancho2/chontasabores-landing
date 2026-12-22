@@ -1,0 +1,553 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Franja from '../components/Franja.astro';
+import Carrito from '../components/Carrito.astro';
+import WhatsappIcon from '../components/WhatsappIcon.astro';
+import { whatsappUrl } from '../data/site';
+---
+
+<Layout
+  title="Completa tu pedido · Chonta Sabores"
+  description="Datos de entrega para tu pedido de chontaduro de Cuatro Esquinas. Pagas en línea con Wompi."
+>
+  <Franja />
+
+  <!-- Mismas clases que el header de la landing: el intro() las anima igual -->
+  <header class="header bar">
+    <div class="container inner">
+      <a href="/" class="logo" data-fx="down" aria-label="Chonta Sabores, inicio">
+        <img src="/images/logo.png" alt="Chonta Sabores" width="115" height="72" />
+      </a>
+      <nav class="links" aria-label="Checkout">
+        <a href="/#productos" data-fx="down">Seguir comprando</a>
+      </nav>
+      <a
+        class="btn cta"
+        href={whatsappUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-fx="down"><WhatsappIcon size={18} />Pedir por WhatsApp</a>
+    </div>
+  </header>
+
+  <main id="checkout" class="checkout container">
+    <div class="head">
+      <span class="hand kicker" data-fx="up">Último paso</span>
+      <h2 class="display" data-fx="words">Completa tu pedido</h2>
+      <p data-fx="up">
+        Llena tus datos de entrega y te llevamos al pago seguro con Wompi.
+        Coordinamos el despacho contigo apenas se confirme.
+      </p>
+    </div>
+
+    <p class="vacio" data-vacio hidden>
+      <strong>Tu carrito está vacío.</strong>
+      Añade productos desde <a href="/#productos">Nuestros productos</a>.
+    </p>
+
+    <div class="grid" data-grid>
+      <!-- Datos de entrega -->
+      <section class="panel" data-fx="up" aria-labelledby="co-tit">
+        <h3 class="hand ptitle" id="co-tit">Datos de entrega</h3>
+        <p class="resumen" data-res></p>
+
+        <form class="form" data-form novalidate>
+          <label class="fld">
+            <span>Nombre y apellido</span>
+            <input name="nombre" type="text" autocomplete="name" maxlength="80" required />
+          </label>
+          <label class="fld">
+            <span>Celular (WhatsApp)</span>
+            <input name="celular" type="tel" inputmode="tel" autocomplete="tel" maxlength="16" required />
+          </label>
+          <label class="fld">
+            <span>Correo</span>
+            <input name="email" type="email" autocomplete="email" maxlength="120" required />
+          </label>
+          <label class="fld">
+            <span>Ciudad</span>
+            <input name="ciudad" type="text" autocomplete="address-level2" maxlength="60" required />
+          </label>
+          <label class="fld">
+            <span>Dirección o nota <em>(opcional)</em></span>
+            <textarea name="nota" rows="3" maxlength="300"></textarea>
+          </label>
+
+          <p class="err" data-err hidden></p>
+
+          <button class="btn pay" type="submit">Pagar con Wompi</button>
+          <a class="back" href="/#productos">← Seguir comprando</a>
+        </form>
+      </section>
+
+      <!-- Resumen del pedido -->
+      <aside class="panel res" data-fx="up" aria-labelledby="res-tit">
+        <h3 class="hand ptitle" id="res-tit">Tu pedido</h3>
+        <ul class="rlines" data-lines></ul>
+        <div class="rtotal">
+          <span>Total <em data-units>0 unidades</em></span>
+          <strong class="display" data-total>$0</strong>
+        </div>
+        <p class="nota">Los precios y el total se validan en el servidor al pagar.</p>
+        <p class="hint">
+          ¿Prefieres coordinar por WhatsApp?
+          <a href={whatsappUrl} target="_blank" rel="noopener noreferrer">Escríbenos</a>.
+        </p>
+      </aside>
+    </div>
+  </main>
+
+  <Carrito />
+</Layout>
+
+<script>
+  interface Linea {
+    k: string;
+    nombre: string;
+    size: string;
+    unit: number;
+    mayor: number;
+    qty: number;
+  }
+
+  const KEY = 'chonta-carrito-v1';
+  const cop = new Intl.NumberFormat('es-CO');
+  const money = (n: number) => '$' + cop.format(n);
+
+  function q<T extends HTMLElement>(sel: string, root: ParentNode = document): T | null {
+    return root.querySelector<T>(sel);
+  }
+
+  function leer(): Linea[] {
+    try {
+      const v = JSON.parse(localStorage.getItem(KEY) || '[]');
+      return Array.isArray(v) ? (v as Linea[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  const precioDe = (l: Linea) => (l.mayor > 0 && l.qty >= 6 ? l.mayor : l.unit);
+  const esMayor = (l: Linea) => l.mayor > 0 && l.qty >= 6;
+
+  let lineas: Linea[] = leer();
+
+  /* ---------- resumen ---------- */
+  function pintar() {
+    lineas = leer();
+    const count = lineas.reduce((a, l) => a + l.qty, 0);
+    const total = lineas.reduce((a, l) => a + precioDe(l) * l.qty, 0);
+    const vacio = q<HTMLElement>('[data-vacio]');
+    const grid = q<HTMLElement>('[data-grid]');
+
+    if (vacio) vacio.hidden = count > 0;
+    if (grid) grid.hidden = count === 0;
+
+    const ul = q<HTMLElement>('[data-lines]');
+    if (ul) {
+      ul.innerHTML = lineas
+        .map(
+          (l) => `
+        <li class="rl">
+          <div class="rl__txt">
+            <strong class="rl__t">${l.nombre}</strong>
+            <span class="rl__s">${l.size} · ${money(precioDe(l))} c/u${esMayor(l) ? ' (por mayor)' : ''}</span>
+          </div>
+          <span class="rl__qty">×${l.qty}</span>
+          <strong class="rl__tot display">${money(precioDe(l) * l.qty)}</strong>
+        </li>`,
+        )
+        .join('');
+    }
+
+    const units = q<HTMLElement>('[data-units]');
+    if (units) units.textContent = count === 1 ? '1 unidad' : `${count} unidades`;
+
+    const tEl = q<HTMLElement>('[data-total]');
+    if (tEl) tEl.textContent = money(total);
+
+    const res = q<HTMLElement>('[data-res]');
+    if (res) res.textContent = `${count} ${count === 1 ? 'unidad' : 'unidades'} · ${money(total)}`;
+  }
+
+  // El drawer del carrito avisa cuando el pedido cambia (agregar/quitar/qty).
+  document.addEventListener('chonta:cart', pintar);
+  window.addEventListener('pageshow', pintar);
+  pintar();
+
+  /* ---------- pago ---------- */
+  const emailOk = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
+
+  function coError(msg: string) {
+    const errEl = q<HTMLElement>('[data-err]');
+    if (errEl) {
+      errEl.textContent = msg;
+      errEl.hidden = false;
+    }
+  }
+
+  q<HTMLFormElement>('[data-form]')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.currentTarget as HTMLFormElement;
+    const btn = q<HTMLButtonElement>('.pay', form);
+    const errEl = q<HTMLElement>('[data-err]');
+    if (errEl) errEl.hidden = true;
+
+    const fd = new FormData(form);
+    const cliente = {
+      nombre: String(fd.get('nombre') || '').trim(),
+      celular: String(fd.get('celular') || '').trim(),
+      email: String(fd.get('email') || '').trim(),
+      ciudad: String(fd.get('ciudad') || '').trim(),
+      nota: String(fd.get('nota') || '').trim(),
+    };
+
+    if (cliente.nombre.length < 3) return coError('Escribe tu nombre completo.');
+    if (!/^[\d\s+()-]{7,16}$/.test(cliente.celular)) return coError('El celular no parece válido.');
+    if (!emailOk(cliente.email)) return coError('El correo no parece válido.');
+    if (cliente.ciudad.length < 2) return coError('Indica tu ciudad.');
+    if (!lineas.length) return coError('Tu carrito está vacío.');
+
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Conectando con Wompi…';
+    }
+    try {
+      const res = await fetch('/api/pagos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items: lineas.map((l) => ({ k: l.k, qty: l.qty })),
+          cliente,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+      if (res.ok && data.url) {
+        window.location.assign(data.url); // checkout de Wompi
+        return;
+      }
+      coError(data.error || 'No pudimos iniciar el pago. Intenta de nuevo.');
+    } catch {
+      coError('Sin conexión con el servidor. Revisa tu internet.');
+    }
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Pagar con Wompi';
+    }
+  });
+</script>
+
+<style>
+  .bar {
+    background: var(--paper);
+    border-bottom: 2.5px dashed rgba(42, 18, 48, 0.25);
+  }
+  .inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding-block: 16px 10px;
+  }
+  .logo {
+    display: block;
+    line-height: 0;
+  }
+  .logo img {
+    height: 64px;
+    width: auto;
+    transition: transform 0.25s;
+  }
+  .logo:hover img {
+    transform: rotate(-3deg) scale(1.04);
+  }
+  .links a {
+    font-weight: 700;
+    font-size: 15px;
+    padding: 8px 4px;
+    position: relative;
+  }
+  .links a::after {
+    content: '';
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    bottom: 2px;
+    height: 3px;
+    border-radius: 3px;
+    background: var(--coral);
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 0.3s ease;
+  }
+  .links a:hover {
+    color: var(--coral);
+  }
+  .links a:hover::after {
+    transform: scaleX(1);
+  }
+  .cta {
+    background: var(--orange);
+    color: var(--ink);
+    min-height: 46px;
+    padding: 0 22px;
+    font-size: 15px;
+  }
+
+  .checkout {
+    padding-block: 44px 96px;
+  }
+  .head {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 640px;
+    margin-bottom: 36px;
+  }
+  .kicker {
+    font-size: 22px;
+    color: var(--purple);
+  }
+  h2 {
+    margin: 0;
+    font-size: clamp(30px, 3.6vw, 50px);
+    line-height: 1;
+  }
+  .head p {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.65;
+    font-weight: 700;
+    color: #4a2a52;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: 1.1fr 0.9fr;
+    gap: 20px;
+    align-items: start;
+  }
+  .grid[hidden] {
+    display: none;
+  }
+
+  .panel {
+    background: var(--card);
+    border: 2.5px solid var(--ink);
+    border-radius: 20px;
+    box-shadow: 0 6px 0 rgba(42, 18, 48, 0.85);
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .ptitle {
+    margin: 0;
+    font-size: 26px;
+    color: var(--purple);
+    line-height: 1;
+    transform: rotate(-1.5deg);
+    transform-origin: left center;
+  }
+  .resumen {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 800;
+    color: #6a4a70;
+    font-variant-numeric: tabular-nums;
+    border-bottom: 2px dashed rgba(42, 18, 48, 0.25);
+    padding-bottom: 12px;
+  }
+
+  .form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .fld {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 13px;
+    font-weight: 800;
+    color: #6a4a70;
+  }
+  .fld em {
+    font-style: normal;
+    font-weight: 700;
+    color: #8a7090;
+  }
+  .fld input,
+  .fld textarea {
+    font: inherit;
+    font-size: 15px;
+    color: var(--ink);
+    background: var(--paper);
+    border: 2px solid rgba(42, 18, 48, 0.55);
+    border-radius: 12px;
+    padding: 11px 13px;
+    resize: vertical;
+  }
+  .fld input:focus-visible,
+  .fld textarea:focus-visible {
+    outline: 3px solid var(--coral);
+    outline-offset: 2px;
+  }
+  .err {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--coral);
+  }
+  .pay {
+    width: 100%;
+    background: var(--coral);
+    color: #fff;
+    margin-top: 4px;
+  }
+  .pay:disabled {
+    opacity: 0.6;
+    pointer-events: none;
+  }
+  .back {
+    align-self: center;
+    background: none;
+    border: 0;
+    color: var(--purple);
+    font-size: 13px;
+    font-weight: 800;
+    text-decoration: underline;
+    padding: 4px;
+  }
+
+  /* ---------- resumen del pedido ---------- */
+  .rlines {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .rlines :global(.rl) {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: 10px;
+    align-items: center;
+    background: var(--paper);
+    border: 2px dashed rgba(42, 18, 48, 0.35);
+    border-radius: 14px;
+    padding: 10px 12px;
+  }
+  .rlines :global(.rl__txt) {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .rlines :global(.rl__t) {
+    font-size: 14px;
+    line-height: 1.15;
+  }
+  .rlines :global(.rl__s) {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #6a4a70;
+    font-variant-numeric: tabular-nums;
+  }
+  .rlines :global(.rl__qty) {
+    font-size: 14px;
+    font-weight: 900;
+    color: var(--purple);
+    font-variant-numeric: tabular-nums;
+  }
+  .rlines :global(.rl__tot) {
+    font-size: 18px;
+    font-variant-numeric: tabular-nums;
+  }
+  .rtotal {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    border-top: 2.5px dashed rgba(42, 18, 48, 0.35);
+    padding-top: 12px;
+  }
+  .rtotal span {
+    font-size: 13px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #6a4a70;
+  }
+  .rtotal span em {
+    display: block;
+    font-style: normal;
+    font-size: 11.5px;
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 700;
+    color: #8a7090;
+  }
+  .rtotal strong {
+    font-size: 28px;
+    font-variant-numeric: tabular-nums;
+  }
+  .nota,
+  .hint {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.55;
+    color: #8a7090;
+  }
+  .hint a {
+    color: var(--purple);
+    font-weight: 800;
+    text-decoration: underline;
+  }
+
+  .vacio {
+    margin: 0;
+    text-align: center;
+    font-size: 15px;
+    line-height: 1.7;
+    font-weight: 600;
+    color: #6a4a70;
+    border: 2.5px dashed rgba(42, 18, 48, 0.35);
+    border-radius: 18px;
+    padding: 40px 20px;
+    max-width: 520px;
+  }
+  .vacio strong {
+    display: block;
+    color: var(--ink);
+    font-size: 17px;
+    margin-bottom: 6px;
+  }
+  .vacio a {
+    color: var(--coral);
+    font-weight: 800;
+    text-decoration: underline;
+  }
+
+  @media (max-width: 860px) {
+    .grid {
+      grid-template-columns: 1fr;
+    }
+    .cta {
+      display: none;
+    }
+    .panel {
+      padding: 20px 16px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .logo img,
+    .links a::after {
+      transition: none !important;
+    }
+  }
+</style>

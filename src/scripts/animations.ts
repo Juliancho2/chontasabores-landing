@@ -160,6 +160,19 @@ function revealWords(sel: string, opts: RevealOpts = {}) {
 
 /** Entrada al cargar la página: barra, header y hero. */
 function intro() {
+  // Solo existe en la landing: en /checkout no hay hero ni collage.
+  if (!document.querySelector('.hero')) {
+    const tl = gsap.timeline({ defaults: { duration: DUR, ease: EASE } });
+    const put = (t: gsap.core.Tween | null, pos: number) => {
+      if (t) tl.add(t, pos);
+    };
+    put(makeTween('.franja', 'down', { duration: 0.55 }), 0);
+    put(makeTween('.header .logo', 'down'), 0.08);
+    put(makeTween('.header .links a', 'down', { duration: 0.6, stagger: 0.06 }), 0.16);
+    put(makeTween('.header .cta', 'down', { duration: 0.6 }), 0.34);
+    return;
+  }
+
   const tl = gsap.timeline({ defaults: { duration: DUR, ease: EASE } });
   const put = (t: gsap.core.Tween | null, pos: number) => {
     if (t) tl.add(t, pos);
@@ -262,6 +275,16 @@ function sections() {
   reveal('#maquila .actions .btn', 'up', { trigger: '#maquila .actions', stagger: 0.1 });
   reveal('#maquila .foto .polaroid', 'pop', { trigger: '#maquila .foto' });
 
+  // — Checkout (/checkout)
+  reveal('#checkout .kicker', 'up', { trigger: '#checkout .head' });
+  revealWords('#checkout h2', { trigger: '#checkout .head' });
+  reveal('#checkout .head p', 'up', { trigger: '#checkout .head' });
+  reveal('#checkout .panel', 'up', {
+    trigger: '#checkout .grid',
+    stagger: 0.14,
+    start: 'top 84%',
+  });
+
   // — Contacto
   reveal('#contacto .kicker', 'up', { trigger: '#contacto .top' });
   revealWords('#contacto h2', { trigger: '#contacto .top' });
@@ -271,11 +294,14 @@ function sections() {
 
 /** Movimiento continuo ligado al scroll (profundidad). */
 function parallax() {
-  gsap.to('.hero .collage', {
-    yPercent: 7,
-    ease: 'none',
-    scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: 0.6 },
-  });
+  const collage = document.querySelector('.hero .collage');
+  if (collage) {
+    gsap.to(collage, {
+      yPercent: 7,
+      ease: 'none',
+      scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: 0.6 },
+    });
+  }
 
   q('#campo .fotos .foto').forEach((foto) => {
     gsap.fromTo(
