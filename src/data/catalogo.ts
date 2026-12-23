@@ -28,14 +28,14 @@ interface FilaProducto {
   bg: string;
   img: string;
   alt: string;
-  desc: string;
+  descripcion: string;
   activo: boolean;
   orden: number;
   presentaciones?: FilaPresentacion[] | null;
 }
 
 const SELECT =
-  'id, title, bg, img, alt, desc, activo, orden, presentaciones(id, size, unit, mayor, activo, orden)';
+  'id, title, bg, img, alt, descripcion, activo, orden, presentaciones(id, size, unit, mayor, activo, orden)';
 
 /** Lanza si no hay Supabase configurado o la consulta falla. */
 async function leerFilas(): Promise<FilaProducto[]> {
@@ -75,7 +75,7 @@ export async function getProductos(): Promise<Producto[]> {
       bg: f.bg,
       img: f.img,
       alt: f.alt,
-      desc: f.desc,
+      desc: f.descripcion,
       formats: presentacionesVisibles(f.presentaciones ?? []).map(
         (p): Presentacion => ({
           id: p.id,

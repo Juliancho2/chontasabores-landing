@@ -48,17 +48,20 @@ if (!supa) {
   try {
     const base = supa
       .from('ordenes')
-      .select(
-        'referencia, estado, items, cliente, unidades, total_cents, transaccion_id, created_at',
-        { count: 'exact' },
-      )
+      .select('referencia, estado, items, cliente, unidades, total_cents, transaccion_id, created_at')
       .order('created_at', { ascending: false })
       .limit(500);
 
-    const { data, count, error: e } = filtro ? await base.eq('estado', filtro) : await base;
+    const { data, error: e } = filtro ? await base.eq('estado', filtro) : await base;
     if (e) throw new Error(e.message);
     pedidos = (data ?? []) as unknown as Fila[];
-    total = count ?? pedidos.length;
+
+    // El contador de "Todos" siempre muestra el total real, filtrado o no.
+    const { count, error: eTot } = await supa
+      .from('ordenes')
+      .select('*', { count: 'exact', head: true });
+    if (eTot) throw new Error(eTot.message);
+    total = count ?? 0;
   } catch (e) {
     error = 'No pudimos leer los pedidos: ' + (e as Error).message;
   }

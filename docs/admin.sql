@@ -13,7 +13,7 @@ create table if not exists public.productos (
   bg         text        not null default '#F04C43',  -- color del recuadro
   img        text        not null default '',         -- URL o ruta de la imagen
   alt        text        not null default '',
-  desc       text        not null default '',
+  descripcion text       not null default '',
   activo     boolean     not null default true,       -- false = oculto de la landing
   orden      integer     not null default 0,
   created_at timestamptz not null default now(),
@@ -92,7 +92,7 @@ create policy "imagenes de productos visibles"
 -- 6) Semilla: los 4 productos actuales de la landing
 --    (si ya los editaste en el panel, esto no los toca: usa on conflict)
 -- ---------------------------------------------------------------------------
-insert into public.productos (id, title, bg, img, alt, desc, orden) values
+insert into public.productos (id, title, bg, img, alt, descripcion, orden) values
   ('a0000000-0000-4000-8000-000000000001', 'Mermelada de chontaduro', '#F04C43',
    '/images/mermelada.png', 'Frasco de mermelada de chontaduro',
    'Mermelada artesanal con el auténtico sabor del chontaduro. Para acompañar con galletas, panes, postres y más. Sin conservantes ni estabilizantes.', 1),

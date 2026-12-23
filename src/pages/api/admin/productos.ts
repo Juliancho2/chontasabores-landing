@@ -118,7 +118,7 @@ async function crear(body: Payload) {
       bg: v.bg,
       img: v.img,
       alt: v.alt,
-      desc: v.desc,
+      descripcion: v.desc,
       activo: v.activo,
       orden: v.orden,
     })
@@ -156,7 +156,7 @@ async function actualizar(body: Payload) {
       bg: v.bg,
       img: v.img,
       alt: v.alt,
-      desc: v.desc,
+      descripcion: v.desc,
       activo: v.activo,
       orden: v.orden,
       updated_at: new Date().toISOString(),
