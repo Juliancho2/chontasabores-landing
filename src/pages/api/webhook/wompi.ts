@@ -7,12 +7,16 @@ export const prerender = false;
 interface Evento {
   event?: string;
   data?: {
-    transaction?: {
-      id?: string | number;
-      status?: string;
-      payment_link_id?: string | null;
-    };
+    transaction?: Trx;
   };
+  /* Algunos eventos traen la transacción en la raíz en vez de en data */
+  transaction?: Trx;
+}
+
+interface Trx {
+  id?: string | number;
+  status?: string;
+  payment_link_id?: string | null;
 }
 
 /**
@@ -37,7 +41,7 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   if (body.event === 'transaction.updated') {
-    const trx = body.data?.transaction;
+    const trx = body.data?.transaction ?? body.transaction;
     const linkId = trx?.payment_link_id ? String(trx.payment_link_id) : null;
     const trxId = trx?.id ? String(trx.id) : '';
     const status = String(trx?.status ?? '');

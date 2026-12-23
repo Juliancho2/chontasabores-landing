@@ -93,14 +93,18 @@ export async function crearLinkDePago(opts: {
 /*                    secreto de eventos )                             */
 /* ------------------------------------------------------------------ */
 
+interface FirmaWompi {
+  properties?: string[];
+  checksum?: string;
+  timestamp?: string | number;
+}
+
 interface EventoWompi {
   event?: string;
-  data?: Record<string, unknown>;
-  signature?: {
-    properties?: string[];
-    checksum?: string;
-    timestamp?: string | number;
-  };
+  timestamp?: string | number;
+  /* `signature` puede venir en la raíz o dentro de `data` */
+  data?: Record<string, unknown> & { signature?: FirmaWompi; timestamp?: string | number };
+  signature?: FirmaWompi;
 }
 
 function valorEn(obj: Record<string, unknown> | undefined, path: string) {
@@ -114,15 +118,26 @@ export function verificarEvento(body: EventoWompi, headerChecksum: string): bool
   const cfg = wompiCfg();
   if (!cfg?.secretEventos) return false;
 
-  const props = body?.signature?.properties;
+  // La firma puede venir en la raíz (formato real de Wompi) o en data.signature.
+  const sig = body?.signature ?? body?.data?.signature;
+  const props = sig?.properties;
   if (!Array.isArray(props) || props.length === 0) return false;
+
+  // El timestamp puede estar en signature.timestamp, en la raíz o en data.timestamp.
+  const ts = sig?.timestamp ?? body?.timestamp ?? body?.data?.timestamp;
 
   const concatenado =
     props.map((p) => String(valorEn(body.data, p) ?? '')).join('') +
-    String(body?.signature?.timestamp ?? '') +
+    String(ts ?? '') +
     cfg.secretEventos;
 
   const calculado = createHash('sha256').update(concatenado).digest('hex');
-  const recibido = String(body?.signature?.checksum ?? headerChecksum ?? '');
-  return calculado.toUpperCase() === recibido.trim().toUpperCase();
+  const recibido = String(sig?.checksum ?? headerChecksum ?? '');
+  const ok = calculado.toUpperCase() === recibido.trim().toUpperCase();
+  if (!ok) {
+    console.warn(
+      `[wompi] checksum no coincide. props=${JSON.stringify(props)} ts=${ts} calc=${calculado} recv=${recibido}`,
+    );
+  }
+  return ok;
 }

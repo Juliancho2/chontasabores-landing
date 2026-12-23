@@ -133,6 +133,30 @@ const waUrl = waLink(mensajeWA);
       </script>
     )
   }
+
+  {
+    /* Mientras el webhook no llegue, la página se refresca sola (máx. ~2 min). */
+    pendiente && referencia && (
+      <script is:inline define:vars={{ ref: referencia }}>
+        (function () {
+          var INTENTOS = 30;
+          var intentos = 0;
+          var vence = Date.now() + 120000;
+          function revisar() {
+            intentos += 1;
+            if (intentos > INTENTOS || Date.now() > vence) return;
+            fetch('/pago/estado?ref=' + encodeURIComponent(ref), { cache: 'no-store' })
+              .then(function (r) { return r.json(); })
+              .then(function (d) {
+                if (d && d.estado && d.estado !== 'pendiente') location.reload();
+              })
+              .catch(function () {});
+          }
+          setInterval(revisar, 4000);
+        })();
+      </script>
+    )
+  }
 </Layout>
 
 <style>
