@@ -12,6 +12,11 @@ export default defineConfig({
   adapter: netlify({
     devFeatures: { images: true, environmentVariables: false, edgeFunctions: false }
   }),
+  server: {
+    // Permite probar el webhook de Wompi a través de un túnel (ngrok/cloudflared)
+    // en `astro dev`. No afecta al build ni a producción.
+    allowedHosts: true
+  },
   vite: {
     plugins: [tailwindcss()]
   }
