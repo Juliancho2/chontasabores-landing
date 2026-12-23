@@ -1,0 +1,276 @@
+---
+/**
+ * Diálogo de confirmación del panel (sustituye a window.confirm).
+ * Lo monta AdminLayout en todas las páginas de /admin.
+ *
+ * Uso desde cualquier script de la página:
+ *   const ok = await window.confirmar({ titulo, mensaje, ok, cancelo });
+ */
+---
+
+<div class="cnf-scrim" data-cnf-scrim></div>
+
+<div
+  class="cnf"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="cnf-tit"
+  aria-describedby="cnf-msg"
+  aria-hidden="true"
+  data-cnf
+>
+  <span class="cnf__kicker hand" data-cnf-kicker>¿Seguro?</span>
+  <h2 class="cnf__tit display" id="cnf-tit" data-cnf-tit>Confirmar</h2>
+  <p class="cnf__msg" id="cnf-msg" data-cnf-msg></p>
+
+  <div class="cnf__acts">
+    <button type="button" class="cnf__no" data-cnf-no>Volver</button>
+    <button type="button" class="cnf__si" data-cnf-si>Eliminar</button>
+  </div>
+</div>
+
+<script>
+  type OpcionesConfirmar = {
+    titulo: string;
+    mensaje: string;
+    /** Texto del botón de confirmación (por defecto: "Sí, eliminar"). */
+    ok?: string;
+    /** Texto del botón de cancelar (por defecto: "Volver"). */
+    cancelo?: string;
+    /** Manuscrito de arriba (por defecto: "¿Seguro?"). */
+    kicker?: string;
+  };
+
+  const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel);
+
+  const scrim = $<HTMLElement>('[data-cnf-scrim]');
+  const dlg = $<HTMLElement>('[data-cnf]');
+  const tit = $<HTMLElement>('[data-cnf-tit]');
+  const msg = $<HTMLElement>('[data-cnf-msg]');
+  const kick = $<HTMLElement>('[data-cnf-kicker]');
+  const si = $<HTMLButtonElement>('[data-cnf-si]');
+  const no = $<HTMLButtonElement>('[data-cnf-no]');
+
+  if (scrim && dlg && si && no) {
+    let resuelto: ((v: boolean) => void) | null = null;
+    let volvio: HTMLElement | null = null;
+
+    const abierto = () => dlg.classList.contains('is-on');
+
+    function abrir(o: OpcionesConfirmar): Promise<boolean> {
+      volvio = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+      if (kick) kick.textContent = o.kicker ?? '¿Seguro?';
+      if (tit) tit.textContent = o.titulo;
+      if (msg) msg.textContent = o.mensaje;
+      si.textContent = o.ok ?? 'Sí, eliminar';
+      no.textContent = o.cancelo ?? 'Volver';
+
+      scrim.classList.add('is-on');
+      dlg.classList.add('is-on');
+      dlg.setAttribute('aria-hidden', 'false');
+      document.documentElement.classList.add('cnf-open');
+      // El foco arranca en "Volver": Enter no borra nada por accidente.
+      no.focus();
+
+      return new Promise<boolean>((res) => {
+        resuelto = res;
+      });
+    }
+
+    function terminar(v: boolean) {
+      if (!resuelto) return;
+      scrim.classList.remove('is-on');
+      dlg.classList.remove('is-on');
+      dlg.setAttribute('aria-hidden', 'true');
+      document.documentElement.classList.remove('cnf-open');
+
+      const r = resuelto;
+      resuelto = null;
+      r(v);
+
+      // Devolvemos el foco al botón que abrió el diálogo.
+      volvio?.focus?.();
+      volvio = null;
+    }
+
+    si.addEventListener('click', () => terminar(true));
+    no.addEventListener('click', () => terminar(false));
+    scrim.addEventListener('click', () => terminar(false));
+
+    document.addEventListener('keydown', (e) => {
+      if (!abierto()) return;
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        terminar(false);
+        return;
+      }
+      if (e.key !== 'Tab') return;
+
+      // Trampa de foco: Tab gira dentro del diálogo.
+      const items = [
+        ...dlg.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ];
+      if (!items.length) return;
+
+      const primero = items[0];
+      const ultimo = items[items.length - 1];
+      const actual = document.activeElement;
+
+      if (e.shiftKey && (actual === primero || !dlg.contains(actual))) {
+        e.preventDefault();
+        ultimo.focus();
+      } else if (!e.shiftKey && (actual === ultimo || !dlg.contains(actual))) {
+        e.preventDefault();
+        primero.focus();
+      }
+    });
+
+    window.confirmar = abrir;
+  }
+</script>
+
+<style>
+  .cnf-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 95;
+    background: rgba(42, 18, 48, 0.55);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+  }
+  .cnf-scrim.is-on {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .cnf {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    z-index: 100;
+    width: min(430px, calc(100vw - 32px));
+    max-height: calc(100dvh - 40px);
+    overflow-y: auto;
+    padding: 26px 24px 22px;
+    background: var(--card);
+    border: 2.5px dashed rgba(42, 18, 48, 0.45);
+    border-radius: 24px;
+    box-shadow: 0 18px 40px rgba(42, 18, 48, 0.3);
+    text-align: left;
+    opacity: 0;
+    visibility: hidden;
+    transform: translate(-50%, -50%) scale(0.94);
+    transition:
+      opacity 0.25s ease,
+      transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0s linear 0.3s;
+  }
+  .cnf.is-on {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(-50%, -50%) scale(1);
+    transition:
+      opacity 0.25s ease,
+      transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0s;
+  }
+
+  .cnf__kicker {
+    display: block;
+    font-size: 25px;
+    line-height: 1;
+    color: var(--purple);
+  }
+  .cnf__tit {
+    margin: 6px 0 0;
+    font-size: 24px;
+    line-height: 1.2;
+  }
+  .cnf__msg {
+    margin: 10px 0 0;
+    font-size: 14.5px;
+    font-weight: 600;
+    line-height: 1.6;
+    color: #4a2a52;
+    overflow-wrap: anywhere;
+  }
+
+  .cnf__acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 22px;
+  }
+  .cnf__acts button {
+    flex: 1 1 140px;
+    min-height: 46px;
+    padding: 10px 14px;
+    border: 2px solid var(--ink);
+    border-radius: 14px;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 900;
+    cursor: pointer;
+    box-shadow: 0 4px 0 rgba(42, 18, 48, 0.9);
+    transition:
+      transform 0.15s ease,
+      box-shadow 0.15s ease,
+      background-color 0.15s ease;
+  }
+  .cnf__acts button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 0 rgba(42, 18, 48, 0.9);
+  }
+  .cnf__acts button:active {
+    transform: translateY(2px);
+    box-shadow: 0 2px 0 rgba(42, 18, 48, 0.9);
+  }
+  .cnf__acts button:focus-visible {
+    outline: 3px solid var(--purple);
+    outline-offset: 3px;
+  }
+
+  .cnf__no {
+    background: var(--card);
+    color: var(--ink);
+  }
+  .cnf__no:hover {
+    background: var(--kraft);
+  }
+
+  .cnf__si {
+    background: var(--coral);
+    color: #fff;
+  }
+  .cnf__si:hover {
+    background: #d63f37;
+  }
+
+  :global(html.cnf-open) {
+    overflow: hidden;
+  }
+
+  @media (max-width: 420px) {
+    .cnf {
+      padding: 22px 18px 18px;
+    }
+    .cnf__acts button {
+      flex-basis: 100%;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cnf,
+    .cnf-scrim {
+      transition: none !important;
+    }
+    .cnf__acts button {
+      transition: none;
+    }
+  }
+</style>

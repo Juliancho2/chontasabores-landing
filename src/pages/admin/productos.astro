@@ -495,10 +495,19 @@ const paraEditar = (p: Fila) =>
       });
 
       q<HTMLButtonElement>('[data-del]', card)?.addEventListener('click', async (e) => {
+        // El botón se captura ANTES del await: e.currentTarget ya es null después.
+        const btn = e.currentTarget as HTMLButtonElement;
         const ed = leer();
         if (!ed?.id) return;
-        if (!confirm(`¿Eliminar "${ed.title}" y todos sus precios?`)) return;
-        const btn = e.currentTarget as HTMLButtonElement;
+
+        const seguro = await window.confirmar({
+          titulo: 'Eliminar producto',
+          mensaje: `¿Eliminar "${ed.title}" y todos sus precios? Esta acción no se puede deshacer.`,
+          ok: 'Sí, eliminar',
+          cancelo: 'Volver',
+        });
+        if (!seguro) return;
+
         btn.disabled = true;
         try {
           const r = await fetch(`/api/admin/productos?id=${encodeURIComponent(ed.id)}`, {
