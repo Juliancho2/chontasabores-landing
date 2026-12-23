@@ -1,0 +1,1140 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { servicio } from '../../data/supabase';
+
+export const prerender = false;
+
+const cop = new Intl.NumberFormat('es-CO');
+const money = (n: number) => '$' + cop.format(n);
+
+interface Pres {
+  id: string;
+  size: string;
+  unit: number;
+  mayor: number | null;
+  activo: boolean;
+  orden: number;
+}
+interface Fila {
+  id: string;
+  title: string;
+  bg: string;
+  img: string;
+  alt: string;
+  desc: string;
+  activo: boolean;
+  orden: number;
+  presentaciones?: Pres[] | null;
+}
+
+const supa = servicio();
+let error = '';
+let productos: Fila[] = [];
+
+if (!supa) {
+  error = 'Falta configurar Supabase en el servidor.';
+} else {
+  try {
+    const { data, error: e } = await supa
+      .from('productos')
+      .select(
+        'id, title, bg, img, alt, desc, activo, orden, presentaciones(id, size, unit, mayor, activo, orden)',
+      )
+      .order('orden', { ascending: true });
+    if (e) throw new Error(e.message);
+    productos = ((data ?? []) as unknown as Fila[]).map((p) => ({
+      ...p,
+      presentaciones: (p.presentaciones ?? [])
+        .slice()
+        .sort((a, b) => a.orden - b.orden),
+    }));
+  } catch (e) {
+    error = 'No pudimos leer los productos: ' + (e as Error).message;
+  }
+}
+
+const paraEditar = (p: Fila) =>
+  JSON.stringify({
+    id: p.id,
+    title: p.title,
+    bg: p.bg,
+    img: p.img,
+    alt: p.alt,
+    desc: p.desc,
+    activo: p.activo,
+    orden: p.orden,
+    presentaciones: (p.presentaciones ?? []).map((x) => ({
+      id: x.id,
+      size: x.size,
+      unit: x.unit,
+      mayor: x.mayor,
+      activo: x.activo,
+    })),
+  });
+---
+
+<AdminLayout titulo="Productos" activa="productos">
+  <header class="tit">
+    <span class="hand kicker">Productos</span>
+    <h1 class="display">Catálogo de la landing</h1>
+    <p class="sub">
+      Lo que guardes aquí es lo que se muestra en el sitio y con lo que se calcula el precio al
+      pagar. Los precios van en pesos.
+    </p>
+  </header>
+
+  {error && <p class="alerta" role="alert">{error}</p>}
+
+  <div class="g">
+    <!-- ============================ FORMULARIO ============================ -->
+    <section class="panel form-panel" aria-labelledby="ftit">
+      <h2 id="ftit" class="display" data-form-tit>Nuevo producto</h2>
+
+      <form data-form novalidate>
+        <input type="hidden" name="id" data-id />
+
+        <label class="campo">
+          Título
+          <input type="text" name="title" data-title maxlength="100" required placeholder="Mermelada de chontaduro" />
+        </label>
+
+        <label class="campo">
+          Descripción
+          <textarea name="desc" data-desc maxlength="600" rows="3" placeholder="Cómo es, para qué sirve…"></textarea>
+        </label>
+
+        <label class="campo">
+          Texto alternativo de la imagen
+          <input type="text" name="alt" data-alt maxlength="150" placeholder="Frasco de mermelada de chontaduro" />
+        </label>
+
+        <div class="dos">
+          <label class="campo">
+            Color del recuadro
+            <input type="color" name="bg" data-bg value="#F04C43" />
+          </label>
+          <label class="campo">
+            Orden
+            <input type="number" name="orden" data-orden min="0" max="9999" value="0" />
+          </label>
+        </div>
+
+        <fieldset class="campo">
+          <legend>Imagen</legend>
+          <div class="img-fila">
+            <div class="img-prev" data-prev style="background:#F04C43">
+              <span data-prev-txt>sin imagen</span>
+              <img alt="" data-prev-img hidden />
+            </div>
+            <div class="img-ctrls">
+              <input type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif" data-file />
+              <input
+                type="text"
+                name="img"
+                data-img
+                maxlength="500"
+                placeholder="https://… o /images/mermelada.png"
+              />
+              <p class="ayuda">Sube un archivo (máx. 2,5 MB) o pega una URL. Formatos: PNG, JPG, WEBP, AVIF, GIF.</p>
+              <p class="err" data-up-err hidden></p>
+            </div>
+          </div>
+        </fieldset>
+
+        <label class="check">
+          <input type="checkbox" name="activo" data-activo checked />
+          <span>Visible en la landing</span>
+        </label>
+
+        <fieldset class="campo">
+          <legend>Presentaciones y precios (pesos)</legend>
+          <div class="pres-head" aria-hidden="true">
+            <span>Presentación</span><span>Unitario</span><span>Por mayor</span><span></span><span></span>
+          </div>
+          <div class="pres" data-rows></div>
+          <button class="agregar" type="button" data-add>+ Agregar presentación</button>
+          <p class="ayuda">El precio por mayor aplica desde 6 unidades y debe ser menor que el unitario. Déjalo vacío si no aplica.</p>
+        </fieldset>
+
+        <p class="err" data-err hidden></p>
+
+        <div class="btns">
+          <button class="guardar" type="submit" data-submit>Guardar producto</button>
+          <button class="cancelar" type="button" data-cancel hidden>Cancelar edición</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ============================= LISTA ============================== -->
+    <section class="panel" aria-labelledby="ltit">
+      <div class="lista-head">
+        <h2 id="ltit" class="display">En la landing ({productos.length})</h2>
+      </div>
+
+      {
+        productos.length === 0 && !error ? (
+          <p class="vacio">
+            Aún no hay productos. Usa el formulario de la izquierda para crear el primero.
+          </p>
+        ) : (
+          <ul class="lista">
+            {productos.map((p) => (
+              <li class:list={{ prod: true, off: !p.activo }} data-card data-json={paraEditar(p)}>
+                <div class="prod__top">
+                  <div class="prod__img" style={`background:${p.bg}`}>
+                    {p.img ? <img src={p.img} alt={p.alt || p.title} loading="lazy" /> : <span>sin imagen</span>}
+                  </div>
+                  <div class="prod__info">
+                    <div class="prod__tit">
+                      <h3>{p.title}</h3>
+                      <span class:list={{ badge: true, on: p.activo }}>
+                        {p.activo ? 'publicado' : 'oculto'}
+                      </span>
+                    </div>
+                    <ul class="pres-mini">
+                      {(p.presentaciones ?? []).map((x) => (
+                        <li class:list={{ off: !x.activo }}>
+                          <span>{x.size}</span>
+                          <strong>{money(x.unit)}</strong>
+                          {x.mayor && <em>may. {money(x.mayor)}</em>}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+
+                <div class="prod__accs">
+                  <button type="button" class="acc acc--edit" data-edit>Editar</button>
+                  <button type="button" class="acc" data-toggle>
+                    {p.activo ? 'Ocultar' : 'Publicar'}
+                  </button>
+                  <button type="button" class="acc acc--del" data-del>Eliminar</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )
+      }
+    </section>
+  </div>
+
+  <script>
+    interface PresEdicion {
+      id?: string;
+      size: string;
+      unit: number;
+      mayor: number | null;
+      activo: boolean;
+    }
+    interface Edicion {
+      id?: string;
+      title: string;
+      bg: string;
+      img: string;
+      alt: string;
+      desc: string;
+      activo: boolean;
+      orden: number;
+      presentaciones: PresEdicion[];
+    }
+
+    const form = document.querySelector<HTMLFormElement>('[data-form]');
+    const filas = document.querySelector<HTMLElement>('[data-rows]');
+    const err = document.querySelector<HTMLElement>('[data-err]');
+    const upErr = document.querySelector<HTMLElement>('[data-up-err]');
+    const formTit = document.querySelector<HTMLElement>('[data-form-tit]');
+    const btnCancelar = document.querySelector<HTMLButtonElement>('[data-cancel]');
+    const inpId = document.querySelector<HTMLInputElement>('[data-id]');
+    const prev = document.querySelector<HTMLElement>('[data-prev]');
+    const prevImg = document.querySelector<HTMLImageElement>('[data-prev-img]');
+    const prevTxt = document.querySelector<HTMLElement>('[data-prev-txt]');
+
+    const q = <T extends HTMLElement>(sel: string, root: ParentNode = document) =>
+      root.querySelector<T>(sel);
+
+    /* ------------------------- filas de precios ------------------------- */
+    function agregarFila(p?: Partial<PresEdicion>) {
+      if (!filas) return;
+      const row = document.createElement('div');
+      row.className = 'pres__row';
+      row.innerHTML = `
+        <input type="text" data-size maxlength="60" placeholder="500 ml · 548 gr" aria-label="Presentación" />
+        <input type="number" data-unit min="1" max="100000000" placeholder="16000" aria-label="Precio unitario" />
+        <input type="number" data-mayor min="1" max="100000000" placeholder="14000" aria-label="Precio por mayor" />
+        <label class="vis" title="Visible en la landing">
+          <input type="checkbox" data-activo checked />
+          <span>visible</span>
+        </label>
+        <button type="button" data-del-row aria-label="Quitar presentación">✕</button>`;
+
+      q<HTMLInputElement>('[data-size]', row).value = p?.size ?? '';
+      if (p?.unit) q<HTMLInputElement>('[data-unit]', row).value = String(p.unit);
+      if (p?.mayor) q<HTMLInputElement>('[data-mayor]', row).value = String(p.mayor);
+      q<HTMLInputElement>('[data-activo]', row).checked = p?.activo !== false;
+
+      q<HTMLButtonElement>('[data-del-row]', row)?.addEventListener('click', () => {
+        row.remove();
+        if (filas && !filas.children.length) agregarFila();
+      });
+
+      filas.appendChild(row);
+    }
+
+    /* ---------------------------- imagen ------------------------------- */
+    function pintarPrev() {
+      const url = q<HTMLInputElement>('[data-img]')?.value.trim() ?? '';
+      if (!prev || !prevImg || !prevTxt) return;
+      if (url) {
+        prevImg.src = url;
+        prevImg.hidden = false;
+        prevTxt.hidden = true;
+      } else {
+        prevImg.hidden = true;
+        prevImg.removeAttribute('src');
+        prevTxt.hidden = false;
+      }
+    }
+
+    q<HTMLInputElement>('[data-file]')?.addEventListener('change', async (e) => {
+      const input = e.target as HTMLInputElement;
+      const archivo = input.files?.[0];
+      if (!archivo) return;
+      if (upErr) {
+        upErr.hidden = true;
+        upErr.textContent = '';
+      }
+
+      const fd = new FormData();
+      fd.append('imagen', archivo);
+
+      try {
+        const r = await fetch('/api/admin/upload', { method: 'POST', body: fd });
+        const data = (await r.json().catch(() => ({}))) as { url?: string; error?: string };
+        if (!r.ok || !data.url) throw new Error(data.error ?? 'No se pudo subir la imagen.');
+        const campo = q<HTMLInputElement>('[data-img]');
+        if (campo) campo.value = data.url;
+        pintarPrev();
+      } catch (err2) {
+        if (upErr) {
+          upErr.hidden = false;
+          upErr.textContent = (err2 as Error).message;
+        }
+      } finally {
+        input.value = '';
+      }
+    });
+
+    q<HTMLInputElement>('[data-img]')?.addEventListener('input', pintarPrev);
+
+    /* --------------------------- edición ------------------------------- */
+    function limpiar() {
+      if (!form) return;
+      form.reset();
+      if (inpId) inpId.value = '';
+      if (formTit) formTit.textContent = 'Nuevo producto';
+      if (btnCancelar) btnCancelar.hidden = true;
+      if (err) {
+        err.hidden = true;
+        err.textContent = '';
+      }
+      const bg = q<HTMLInputElement>('[data-bg]');
+      if (bg) bg.value = '#F04C43';
+      const activo = q<HTMLInputElement>('[data-activo]');
+      if (activo) activo.checked = true;
+      if (filas) {
+        filas.innerHTML = '';
+        agregarFila();
+      }
+      pintarPrev();
+      form?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function cargar(ed: Edicion) {
+      if (!form) return;
+      if (inpId) inpId.value = ed.id ?? '';
+      const set = <T extends HTMLElement>(sel: string, v: string) => {
+        const el = q<HTMLInputElement>(sel);
+        if (el) el.value = v;
+      };
+      set('[data-title]', ed.title ?? '');
+      set('[data-desc]', ed.desc ?? '');
+      set('[data-alt]', ed.alt ?? '');
+      set('[data-img]', ed.img ?? '');
+      set('[data-orden]', String(ed.orden ?? 0));
+      const bg = q<HTMLInputElement>('[data-bg]');
+      if (bg) bg.value = ed.bg || '#F04C43';
+      const activo = q<HTMLInputElement>('[data-activo]');
+      if (activo) activo.checked = ed.activo !== false;
+
+      if (filas) {
+        filas.innerHTML = '';
+        (ed.presentaciones ?? []).forEach((p) => agregarFila(p));
+        if (!filas.children.length) agregarFila();
+      }
+
+      if (formTit) formTit.textContent = 'Editar: ' + (ed.title || 'producto');
+      if (btnCancelar) btnCancelar.hidden = false;
+      if (err) {
+        err.hidden = true;
+        err.textContent = '';
+      }
+      pintarPrev();
+      form?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    btnCancelar?.addEventListener('click', limpiar);
+
+    /* --------------------------- guardar ------------------------------- */
+    function recoger(): Edicion | null {
+      if (!form || !filas) return null;
+
+      const presentaciones: PresEdicion[] = [];
+      filas.querySelectorAll<HTMLElement>('.pres__row').forEach((row) => {
+        const size = q<HTMLInputElement>('[data-size]', row)?.value.trim() ?? '';
+        const unitRaw = q<HTMLInputElement>('[data-unit]', row)?.value ?? '';
+        const mayorRaw = q<HTMLInputElement>('[data-mayor]', row)?.value ?? '';
+        if (!size && !unitRaw) return; // fila vacía: se ignora
+        presentaciones.push({
+          size,
+          unit: Number(unitRaw),
+          mayor: mayorRaw ? Number(mayorRaw) : null,
+          activo: q<HTMLInputElement>('[data-activo]', row)?.checked !== false,
+        });
+      });
+
+      return {
+        id: inpId?.value || undefined,
+        title: q<HTMLInputElement>('[data-title]')?.value.trim() ?? '',
+        bg: q<HTMLInputElement>('[data-bg]')?.value ?? '#F04C43',
+        img: q<HTMLInputElement>('[data-img]')?.value.trim() ?? '',
+        alt: q<HTMLInputElement>('[data-alt]')?.value.trim() ?? '',
+        desc: q<HTMLInputElement>('[data-desc]')?.value.trim() ?? '',
+        activo: q<HTMLInputElement>('[data-activo]')?.checked !== false,
+        orden: Number(q<HTMLInputElement>('[data-orden]')?.value ?? 0),
+        presentaciones,
+      };
+    }
+
+    function mostrarErr(msg: string) {
+      if (!err) return;
+      err.hidden = false;
+      err.textContent = msg;
+    }
+
+    form?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = recoger();
+      if (!payload) return;
+      if (payload.presentaciones.length === 0) {
+        mostrarErr('Agrega al menos una presentación con su precio.');
+        return;
+      }
+      if (payload.presentaciones.some((p) => !p.size || !Number.isFinite(p.unit) || p.unit <= 0)) {
+        mostrarErr('Cada presentación necesita nombre y un precio unitario mayor que 0.');
+        return;
+      }
+
+      const btn = q<HTMLButtonElement>('[data-submit]');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Guardando…';
+      }
+      if (err) err.hidden = true;
+
+      try {
+        const r = await fetch('/api/admin/productos', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = (await r.json().catch(() => ({}))) as { error?: string };
+        if (!r.ok) throw new Error(data.error ?? 'No se pudo guardar.');
+        window.location.reload();
+      } catch (e2) {
+        mostrarErr((e2 as Error).message);
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Guardar producto';
+        }
+      }
+    });
+
+    /* ----------------------- acciones de la lista ----------------------- */
+    document.querySelectorAll<HTMLElement>('[data-card]').forEach((card) => {
+      const leer = (): Edicion | null => {
+        try {
+          return JSON.parse(card.dataset.json ?? '') as Edicion;
+        } catch {
+          return null;
+        }
+      };
+
+      q<HTMLButtonElement>('[data-edit]', card)?.addEventListener('click', () => {
+        const ed = leer();
+        if (ed) cargar(ed);
+      });
+
+      q<HTMLButtonElement>('[data-toggle]', card)?.addEventListener('click', async (e) => {
+        const ed = leer();
+        if (!ed) return;
+        const btn = e.currentTarget as HTMLButtonElement;
+        btn.disabled = true;
+        ed.activo = !ed.activo;
+        try {
+          const r = await fetch('/api/admin/productos', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(ed),
+          });
+          if (!r.ok) throw new Error('No se pudo cambiar la visibilidad.');
+          window.location.reload();
+        } catch (err2) {
+          alert((err2 as Error).message);
+          btn.disabled = false;
+        }
+      });
+
+      q<HTMLButtonElement>('[data-del]', card)?.addEventListener('click', async (e) => {
+        const ed = leer();
+        if (!ed?.id) return;
+        if (!confirm(`¿Eliminar "${ed.title}" y todos sus precios?`)) return;
+        const btn = e.currentTarget as HTMLButtonElement;
+        btn.disabled = true;
+        try {
+          const r = await fetch(`/api/admin/productos?id=${encodeURIComponent(ed.id)}`, {
+            method: 'DELETE',
+          });
+          const data = (await r.json().catch(() => ({}))) as { error?: string };
+          if (!r.ok) throw new Error(data.error ?? 'No se pudo eliminar.');
+          window.location.reload();
+        } catch (err2) {
+          alert((err2 as Error).message);
+          btn.disabled = false;
+        }
+      });
+    });
+
+    /* ----------------------------- arranque ---------------------------- */
+    document.querySelector<HTMLButtonElement>('[data-add]')?.addEventListener('click', () =>
+      agregarFila(),
+    );
+    agregarFila();
+    pintarPrev();
+  </script>
+
+  <style>
+    .tit {
+      margin-bottom: 24px;
+    }
+    .kicker {
+      display: block;
+      font-size: 25px;
+      line-height: 1;
+      color: var(--purple);
+    }
+    h1 {
+      margin: 4px 0 0;
+      font-size: clamp(28px, 4vw, 40px);
+      line-height: 1.05;
+      font-weight: 400;
+    }
+    .sub {
+      margin: 8px 0 0;
+      max-width: 640px;
+      font-size: 14.5px;
+      font-weight: 600;
+      line-height: 1.6;
+      color: #4a2a52;
+    }
+
+    .alerta {
+      margin: 0 0 22px;
+      padding: 14px 16px;
+      background: rgba(240, 76, 67, 0.12);
+      border: 2.5px dashed rgba(240, 76, 67, 0.55);
+      border-radius: 16px;
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    .g {
+      display: grid;
+      grid-template-columns: minmax(340px, 430px) 1fr;
+      gap: 22px;
+      align-items: start;
+    }
+    @media (max-width: 940px) {
+      .g {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel {
+      background: var(--card);
+      border: 2.5px dashed rgba(42, 18, 48, 0.4);
+      border-radius: 24px;
+      padding: 22px;
+    }
+    .panel h2 {
+      margin: 0 0 18px;
+      font-size: 23px;
+      font-weight: 400;
+      padding-bottom: 12px;
+      border-bottom: 2.5px dashed rgba(42, 18, 48, 0.35);
+    }
+
+    /* --------------------------- formulario --------------------------- */
+    form {
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+    .campo {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin: 0;
+      border: 0;
+      padding: 0;
+      font-size: 12.5px;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: #6a4a70;
+    }
+    .campo legend {
+      padding: 0;
+      margin-bottom: 8px;
+      font-size: 12.5px;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--purple);
+    }
+    .dos {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    input[type='text'],
+    input[type='number'],
+    textarea,
+    input[type='url'] {
+      font: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      text-transform: none;
+      letter-spacing: 0;
+      color: var(--ink);
+      background: #fff;
+      border: 2px solid rgba(42, 18, 48, 0.5);
+      border-radius: 12px;
+      padding: 10px 12px;
+      width: 100%;
+      transition: border-color 0.18s ease;
+    }
+    textarea {
+      resize: vertical;
+      line-height: 1.55;
+      font-size: 14.5px;
+    }
+    input:focus,
+    textarea:focus {
+      outline: none;
+      border-color: var(--purple);
+      box-shadow: 0 0 0 3px rgba(63, 30, 109, 0.16);
+    }
+    input[type='color'] {
+      font: inherit;
+      height: 44px;
+      padding: 4px;
+      width: 100%;
+      background: #fff;
+      border: 2px solid rgba(42, 18, 48, 0.5);
+      border-radius: 12px;
+      cursor: pointer;
+    }
+    input[type='file'] {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: none;
+      letter-spacing: 0;
+      color: #4a2a52;
+      width: 100%;
+    }
+    input[type='file']::file-selector-button {
+      font: inherit;
+      font-size: 13px;
+      font-weight: 800;
+      margin-right: 10px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 2px solid var(--ink);
+      background: var(--kraft);
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    .check {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 14px;
+      font-weight: 800;
+      text-transform: none;
+      letter-spacing: 0;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .check input {
+      width: 19px;
+      height: 19px;
+      accent-color: var(--purple);
+      cursor: pointer;
+    }
+
+    .img-fila {
+      display: grid;
+      grid-template-columns: 96px 1fr;
+      gap: 14px;
+      align-items: start;
+    }
+    .img-prev {
+      width: 96px;
+      height: 96px;
+      border-radius: 14px;
+      border: 2px solid var(--ink);
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      font-size: 10.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: rgba(255, 255, 255, 0.9);
+      text-align: center;
+      padding: 4px;
+    }
+    .img-prev img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #fff;
+    }
+    .img-ctrls {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+    .ayuda {
+      margin: 0;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.5;
+      color: #8a7090;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+
+    /* ------------------------- presentaciones ------------------------- */
+    .pres-head,
+    .pres__row {
+      display: grid;
+      grid-template-columns: 1fr 84px 84px auto auto;
+      gap: 7px;
+      align-items: center;
+    }
+    .pres-head {
+      font-size: 10.5px;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #8a7090;
+      margin-bottom: 6px;
+      padding: 0 2px;
+    }
+    .pres {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .pres__row input {
+      padding: 9px 10px;
+      font-size: 14px;
+      min-width: 0;
+    }
+    .pres__row [data-size] {
+      font-size: 13.5px;
+    }
+    .vis {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      font-size: 9.5px;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: #6a4a70;
+      cursor: pointer;
+    }
+    .vis input {
+      width: 17px;
+      height: 17px;
+      accent-color: var(--purple);
+      cursor: pointer;
+    }
+    .pres__row [data-del-row] {
+      width: 34px;
+      height: 38px;
+      border: 2px solid var(--ink);
+      border-radius: 10px;
+      background: var(--card);
+      color: var(--coral);
+      font-size: 15px;
+      font-weight: 900;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+    .pres__row [data-del-row]:hover {
+      background: rgba(240, 76, 67, 0.15);
+    }
+    .pres__row [data-del-row]:focus-visible {
+      outline: 3px solid var(--purple);
+      outline-offset: 1px;
+    }
+
+    .agregar {
+      font: inherit;
+      font-size: 13.5px;
+      font-weight: 900;
+      cursor: pointer;
+      margin-top: 10px;
+      padding: 9px 14px;
+      border-radius: 11px;
+      border: 2px dashed rgba(42, 18, 48, 0.55);
+      background: transparent;
+      color: var(--purple);
+      transition: background-color 0.15s ease;
+      align-self: flex-start;
+    }
+    .agregar:hover {
+      background: rgba(63, 30, 109, 0.08);
+    }
+    .agregar:focus-visible {
+      outline: 3px solid var(--purple);
+      outline-offset: 2px;
+    }
+
+    .err {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--coral);
+      line-height: 1.5;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+
+    .btns {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 4px;
+    }
+    .guardar {
+      flex: 1;
+      font: inherit;
+      font-size: 15px;
+      font-weight: 900;
+      cursor: pointer;
+      background: var(--purple);
+      color: var(--paper);
+      border: 2px solid var(--ink);
+      border-radius: 14px;
+      min-height: 50px;
+      box-shadow: 0 4px 0 rgba(42, 18, 48, 0.9);
+      transition:
+        transform 0.15s ease,
+        box-shadow 0.15s ease;
+    }
+    .guardar:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 0 rgba(42, 18, 48, 0.9);
+    }
+    .guardar:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 rgba(42, 18, 48, 0.9);
+    }
+    .guardar:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+    .guardar:focus-visible {
+      outline: 3px solid var(--coral);
+      outline-offset: 3px;
+    }
+    .cancelar {
+      font: inherit;
+      font-size: 14px;
+      font-weight: 900;
+      cursor: pointer;
+      background: var(--kraft);
+      color: var(--ink);
+      border: 2px solid var(--ink);
+      border-radius: 14px;
+      padding: 0 18px;
+      min-height: 50px;
+    }
+    .cancelar:focus-visible {
+      outline: 3px solid var(--purple);
+      outline-offset: 2px;
+    }
+
+    /* ----------------------------- lista ------------------------------ */
+    .lista-head h2 {
+      margin-bottom: 16px;
+    }
+    .vacio {
+      margin: 0;
+      padding: 28px 20px;
+      text-align: center;
+      background: rgba(247, 135, 69, 0.08);
+      border: 2.5px dashed rgba(42, 18, 48, 0.35);
+      border-radius: 18px;
+      font-size: 14.5px;
+      font-weight: 600;
+      line-height: 1.6;
+      color: #6a4a70;
+    }
+
+    .lista {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .prod {
+      background: var(--paper);
+      border: 2.5px dashed rgba(42, 18, 48, 0.4);
+      border-radius: 20px;
+      padding: 15px;
+      transition:
+        border-color 0.2s ease,
+        box-shadow 0.2s ease,
+        opacity 0.2s ease;
+    }
+    .prod:hover {
+      border-color: rgba(42, 18, 48, 0.72);
+      box-shadow: 0 10px 22px rgba(42, 18, 48, 0.12);
+    }
+    .prod.off {
+      opacity: 0.62;
+    }
+
+    .prod__top {
+      display: grid;
+      grid-template-columns: 86px 1fr;
+      gap: 14px;
+      align-items: start;
+    }
+    .prod__img {
+      width: 86px;
+      height: 86px;
+      border-radius: 14px;
+      border: 2px solid var(--ink);
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.9);
+      text-align: center;
+      padding: 4px;
+    }
+    .prod__img img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #fff;
+    }
+
+    .prod__tit {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .prod__tit h3 {
+      margin: 0;
+      font-size: 17.5px;
+      font-weight: 900;
+      line-height: 1.2;
+    }
+    .badge {
+      font-size: 10.5px;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 2px solid var(--ink);
+      background: var(--kraft);
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    .badge.on {
+      background: #b6e3a8;
+    }
+
+    .pres-mini {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .pres-mini li {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      font-size: 13.5px;
+      flex-wrap: wrap;
+    }
+    .pres-mini li.off {
+      opacity: 0.5;
+      text-decoration: line-through;
+    }
+    .pres-mini span {
+      font-weight: 700;
+      color: #4a2a52;
+    }
+    .pres-mini strong {
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+    }
+    .pres-mini em {
+      font-style: normal;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--purple);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .prod__accs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 13px;
+      padding-top: 12px;
+      border-top: 2px dotted rgba(42, 18, 48, 0.28);
+    }
+    .acc {
+      font: inherit;
+      font-size: 13px;
+      font-weight: 900;
+      cursor: pointer;
+      background: var(--card);
+      color: var(--ink);
+      border: 2px solid var(--ink);
+      border-radius: 10px;
+      padding: 8px 14px;
+      box-shadow: 0 3px 0 rgba(42, 18, 48, 0.85);
+      transition:
+        transform 0.15s ease,
+        box-shadow 0.15s ease,
+        background-color 0.15s ease;
+    }
+    .acc:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 5px 0 rgba(42, 18, 48, 0.85);
+      background: var(--kraft);
+    }
+    .acc:active:not(:disabled) {
+      transform: translateY(1px);
+      box-shadow: 0 1px 0 rgba(42, 18, 48, 0.85);
+    }
+    .acc:disabled {
+      opacity: 0.55;
+      cursor: wait;
+    }
+    .acc:focus-visible {
+      outline: 3px solid var(--purple);
+      outline-offset: 2px;
+    }
+    .acc--edit {
+      background: var(--orange);
+    }
+    .acc--del {
+      color: var(--coral);
+    }
+
+    @media (max-width: 480px) {
+      .panel {
+        padding: 17px;
+      }
+      .img-fila {
+        grid-template-columns: 1fr;
+      }
+      .img-prev {
+        width: 100%;
+        height: 130px;
+      }
+      .pres-head {
+        display: none;
+      }
+      .pres__row {
+        grid-template-columns: 1fr 1fr auto auto;
+        grid-template-areas:
+          'size size del del'
+          'unit mayor vis vis';
+        gap: 7px;
+        padding: 10px;
+        border: 2px dotted rgba(42, 18, 48, 0.3);
+        border-radius: 14px;
+      }
+      .pres__row [data-size] {
+        grid-area: size;
+      }
+      .pres__row [data-unit] {
+        grid-area: unit;
+      }
+      .pres__row [data-mayor] {
+        grid-area: mayor;
+      }
+      .pres__row .vis {
+        grid-area: vis;
+        flex-direction: row;
+        gap: 6px;
+      }
+      .pres__row [data-del-row] {
+        grid-area: del;
+        width: 100%;
+      }
+      .prod__top {
+        grid-template-columns: 1fr;
+      }
+      .prod__img {
+        width: 100%;
+        height: 120px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .prod,
+      .acc,
+      .guardar,
+      input,
+      textarea {
+        transition: none;
+      }
+    }
+  </style>
+</AdminLayout>

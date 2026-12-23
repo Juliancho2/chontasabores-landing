@@ -11,6 +11,10 @@ import Campo from "../components/Campo.astro";
 import Maquila from "../components/Maquila.astro";
 import Contacto from "../components/Contacto.astro";
 import Carrito from "../components/Carrito.astro";
+
+// La landing es SSR: los productos se leen de Supabase en cada visita,
+// así que un cambio en el panel se refleja en el sitio sin redeploy.
+export const prerender = false;
 ---
 
 <Layout>

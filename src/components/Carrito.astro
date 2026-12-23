@@ -137,7 +137,8 @@ import { whatsappUrl } from "../data/site";
 
     const nombre = card.dataset.name || "";
     const size = f.dataset.size || "";
-    const k = nombre + "|" + size;
+    // Clave preferente: id|id (estable). Fallback: título|tamaño (carritos viejos).
+    const k = f.dataset.k || nombre + "|" + size;
     const qty = Math.max(1, Number(card.dataset.qty || 1));
     const existente = lineas.find((l) => l.k === k);
 

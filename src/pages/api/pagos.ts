@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { productos } from '../../data/productos';
+import { getCatalogo, type EntradaCatalogo } from '../../data/catalogo';
 import { crearOrden, supabaseActivo, vincularLinkPago, type ItemOrden } from '../../data/ordenes';
 import { crearLinkDePago, env, wompiCfg } from '../../data/wompi';
 
@@ -10,21 +10,6 @@ const json = (status: number, data: unknown) =>
     status,
     headers: { 'Content-Type': 'application/json' },
   });
-
-const aNum = (s: string) => parseInt(String(s).replace(/\D/g, ''), 10) || 0;
-
-/* Catálogo de referencia: los precios SIEMPRE se calculan aquí, nunca en el navegador. */
-const catalogo = new Map<string, { nombre: string; size: string; unit: number; mayor: number }>();
-for (const p of productos) {
-  for (const f of p.formats) {
-    catalogo.set(`${p.title}|${f.size}`, {
-      nombre: p.title,
-      size: f.size,
-      unit: aNum(f.unit),
-      mayor: f.mayor ? aNum(f.mayor) : 0,
-    });
-  }
-}
 
 const emailOk = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
 // Los montos del catálogo van en PESOS. Wompi exige mínimo 150000 centavos
@@ -65,6 +50,16 @@ export const POST: APIRoute = async ({ request, url }) => {
 
   const items = Array.isArray(body.items) ? body.items : [];
   if (items.length < 1 || items.length > 40) return json(400, { error: 'El carrito no es válido.' });
+
+  /* Catálogo de referencia desde la BD: los precios SIEMPRE se calculan aquí,
+     nunca en el navegador. Si la BD falla, no se cobra nada. */
+  let catalogo: Map<string, EntradaCatalogo>;
+  try {
+    catalogo = await getCatalogo();
+  } catch (e) {
+    console.error('[pagos] catálogo no disponible:', e);
+    return json(503, { error: 'No pudimos verificar los precios. Intenta de nuevo en unos minutos.' });
+  }
 
   const lineas: ItemOrden[] = [];
   for (const it of items) {

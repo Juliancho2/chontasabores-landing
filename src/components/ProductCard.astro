@@ -9,6 +9,10 @@ interface Props {
 
 const { producto: p } = Astro.props;
 const first = p.formats[0];
+
+/* Clave del carrito: id|id cuando hay BD (estable aunque se renombre el
+   producto); si no, el formato histórico título|tamaño. */
+const kDe = (f: typeof first) => (p.id && f.id ? `${p.id}|${f.id}` : `${p.title}|${f.size}`);
 ---
 
 <article class="card" data-fx="pop" data-name={p.title} data-wa={whatsappUrl} data-sel="0" data-qty="1">
@@ -26,6 +30,7 @@ const first = p.formats[0];
           <button
             type="button"
             class="fmt"
+            data-k={kDe(f)}
             data-size={f.size}
             data-unit={f.unit}
             data-mayor={f.mayor ?? ''}

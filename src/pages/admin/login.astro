@@ -1,0 +1,265 @@
+---
+import '../../styles/global.css';
+
+export const prerender = false;
+
+const motivo = Astro.url.searchParams.get('e');
+const aviso =
+  motivo === 'config'
+    ? 'El panel no está configurado en el servidor (faltan variables de entorno).'
+    : motivo === 'no-admin'
+      ? 'Esta cuenta no está habilitada para entrar al panel.'
+      : '';
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#3f1e6d" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <title>Iniciar sesión · Panel · Chonta Sabores</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Nunito:wght@500;600;700;800&family=Young+Serif&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <main class="caja">
+      <section class="card" aria-labelledby="tit">
+        <span class="hand kicker">Panel</span>
+        <h1 id="tit" class="display">Iniciar sesión</h1>
+        <p class="sub">Gestiona productos y pedidos de Chonta Sabores.</p>
+
+        {aviso && <p class="aviso" role="alert">{aviso}</p>}
+
+        <form data-login novalidate>
+          <label>
+            Correo
+            <input type="email" name="email" autocomplete="username" required placeholder="tu@correo.com" />
+          </label>
+          <label>
+            Contraseña
+            <input
+              type="password"
+              name="password"
+              autocomplete="current-password"
+              required
+              placeholder="••••••••"
+            />
+          </label>
+
+          <p class="err" data-err role="alert" hidden></p>
+
+          <button class="btn entrar" type="submit">Entrar al panel</button>
+        </form>
+
+        <a class="volver" href="/">← Volver al sitio</a>
+      </section>
+    </main>
+
+    <script>
+      const form = document.querySelector<HTMLFormElement>('[data-login]');
+      const err = document.querySelector<HTMLElement>('[data-err]');
+
+      form?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!form || !err) return;
+
+        const fd = new FormData(form);
+        const email = String(fd.get('email') ?? '').trim();
+        const password = String(fd.get('password') ?? '');
+
+        err.hidden = true;
+        const btn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = 'Entrando…';
+        }
+
+        try {
+          const r = await fetch('/api/admin/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password }),
+          });
+          const data = (await r.json().catch(() => ({}))) as { error?: string };
+
+          if (r.ok) {
+            window.location.assign('/admin');
+            return;
+          }
+          err.textContent = data.error ?? 'No pudimos iniciar sesión. Intenta de nuevo.';
+          err.hidden = false;
+        } catch {
+          err.textContent = 'Sin conexión con el servidor. Intenta de nuevo.';
+          err.hidden = false;
+        } finally {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = 'Entrar al panel';
+          }
+        }
+      });
+    </script>
+
+    <style>
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 24px 16px;
+        background:
+          radial-gradient(circle at 14% 8%, rgba(240, 76, 67, 0.16), transparent 45%),
+          radial-gradient(circle at 88% 92%, rgba(63, 30, 109, 0.14), transparent 45%),
+          var(--paper);
+        font-family: var(--font-body);
+        color: var(--ink);
+      }
+
+      .caja {
+        width: min(430px, 100%);
+      }
+
+      .card {
+        background: var(--card);
+        border: 2.5px dashed rgba(42, 18, 48, 0.45);
+        border-radius: 26px;
+        padding: 30px 26px 24px;
+        box-shadow: 0 18px 40px rgba(42, 18, 48, 0.18);
+      }
+
+      .kicker {
+        display: block;
+        font-size: 26px;
+        line-height: 1;
+        color: var(--purple);
+      }
+      h1 {
+        margin: 4px 0 0;
+        font-size: 32px;
+        line-height: 1.05;
+        font-weight: 400;
+      }
+      .sub {
+        margin: 8px 0 22px;
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 1.6;
+        color: #4a2a52;
+      }
+
+      .aviso {
+        margin: 0 0 18px;
+        padding: 11px 13px;
+        border-radius: 14px;
+        background: rgba(240, 76, 67, 0.12);
+        border: 2px dashed rgba(240, 76, 67, 0.55);
+        font-size: 13.5px;
+        font-weight: 700;
+        line-height: 1.5;
+      }
+
+      form {
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+      }
+      label {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        font-size: 12.5px;
+        font-weight: 900;
+        text-transform: uppercase;
+        letter-spacing: 0.7px;
+        color: #6a4a70;
+      }
+      input {
+        font: inherit;
+        font-size: 16px;
+        font-weight: 700;
+        text-transform: none;
+        letter-spacing: 0;
+        color: var(--ink);
+        background: #fff;
+        border: 2px solid rgba(42, 18, 48, 0.55);
+        border-radius: 13px;
+        padding: 12px 14px;
+        transition: border-color 0.18s ease;
+      }
+      input::placeholder {
+        color: #a993ad;
+        font-weight: 600;
+      }
+      input:focus {
+        outline: none;
+        border-color: var(--purple);
+        box-shadow: 0 0 0 3px rgba(63, 30, 109, 0.18);
+      }
+
+      .err {
+        margin: 0;
+        font-size: 13.5px;
+        font-weight: 800;
+        color: var(--coral);
+        line-height: 1.45;
+      }
+
+      .entrar {
+        width: 100%;
+        background: var(--purple);
+        color: var(--paper);
+        border: 2px solid var(--ink);
+        border-radius: 15px;
+        min-height: 52px;
+        font-size: 15.5px;
+        font-weight: 900;
+        cursor: pointer;
+        box-shadow: 0 4px 0 rgba(42, 18, 48, 0.9);
+        transition:
+          transform 0.15s ease,
+          box-shadow 0.15s ease;
+      }
+      .entrar:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 0 rgba(42, 18, 48, 0.9);
+      }
+      .entrar:active:not(:disabled) {
+        transform: translateY(2px);
+        box-shadow: 0 2px 0 rgba(42, 18, 48, 0.9);
+      }
+      .entrar:disabled {
+        opacity: 0.65;
+        cursor: wait;
+      }
+      .entrar:focus-visible {
+        outline: 3px solid var(--coral);
+        outline-offset: 3px;
+      }
+
+      .volver {
+        display: block;
+        margin-top: 18px;
+        text-align: center;
+        font-size: 13.5px;
+        font-weight: 800;
+        color: var(--purple);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .entrar,
+        input {
+          transition: none;
+        }
+      }
+    </style>
+  </body>
+</html>

@@ -1,5 +1,7 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { env } from './wompi';
+import { servicio, supabaseActivo } from './supabase';
+
+// Re-export: el resto del proyecto lo importa desde aquí.
+export { supabaseActivo };
 
 export interface ItemOrden {
   k: string;
@@ -29,23 +31,9 @@ export interface Orden {
   transaccion_id: string | null;
 }
 
-export const supabaseActivo = () => !!env('SUPABASE_URL') && !!env('SUPABASE_SERVICE_KEY');
-
-let cliente: SupabaseClient | null = null;
-
-function db(): SupabaseClient | null {
-  if (!supabaseActivo()) return null;
-  if (!cliente) {
-    cliente = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_KEY'), {
-      auth: { persistSession: false },
-    });
-  }
-  return cliente;
-}
-
 /** Guarda una orden nueva en estado pendiente. Devuelve false si no hay Supabase. */
 export async function crearOrden(o: Orden): Promise<boolean> {
-  const supa = db();
+  const supa = servicio();
   if (!supa) return false;
   const { error } = await supa.from('ordenes').insert({
     referencia: o.referencia,
@@ -62,7 +50,7 @@ export async function crearOrden(o: Orden): Promise<boolean> {
 
 /** Registra el id del link de pago de Wompi sobre la orden creada. */
 export async function vincularLinkPago(referencia: string, linkId: string): Promise<void> {
-  const supa = db();
+  const supa = servicio();
   if (!supa) return;
   await supa.from('ordenes').update({ payment_link_id: linkId }).eq('referencia', referencia);
 }
@@ -73,7 +61,7 @@ export async function actualizarEstadoPorLink(
   estado: Orden['estado'],
   transaccionId: string,
 ): Promise<string | null> {
-  const supa = db();
+  const supa = servicio();
   if (!supa) return null;
   const { data, error } = await supa
     .from('ordenes')
@@ -86,7 +74,7 @@ export async function actualizarEstadoPorLink(
 }
 
 export async function buscarOrden(referencia: string): Promise<Orden | null> {
-  const supa = db();
+  const supa = servicio();
   if (!supa) return null;
   const { data, error } = await supa
     .from('ordenes')

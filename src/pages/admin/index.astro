@@ -1,0 +1,410 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { servicio } from '../../data/supabase';
+
+export const prerender = false;
+
+const cop = new Intl.NumberFormat('es-CO');
+const money = (n: number) => '$' + cop.format(n);
+const fecha = (s: string) =>
+  new Date(s).toLocaleString('es-CO', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+interface Fila {
+  referencia: string;
+  estado: string;
+  cliente: { nombre?: string } | null;
+  unidades: number;
+  total_cents: number;
+  created_at: string;
+}
+
+const supa = servicio();
+let error = '';
+let stats = { total: 0, pendientes: 0, pagadas: 0, rechazadas: 0, ingresos: 0 };
+let productos = { total: 0, activos: 0 };
+let recientes: Fila[] = [];
+
+if (!supa) {
+  error = 'Falta configurar Supabase en el servidor.';
+} else {
+  try {
+    const [o, p, pa] = await Promise.all([
+      supa
+        .from('ordenes')
+        .select('referencia, estado, cliente, unidades, total_cents, created_at', {
+          count: 'exact',
+        })
+        .order('created_at', { ascending: false })
+        .limit(1000),
+      supa.from('productos').select('*', { count: 'exact', head: true }),
+      supa.from('productos').select('*', { count: 'exact', head: true }).eq('activo', true),
+    ]);
+
+    if (o.error) throw new Error(o.error.message);
+    if (p.error) throw new Error(p.error.message);
+    if (pa.error) throw new Error(pa.error.message);
+
+    const filas = (o.data ?? []) as unknown as Fila[];
+    stats = {
+      total: o.count ?? filas.length,
+      pendientes: filas.filter((f) => f.estado === 'pendiente').length,
+      pagadas: filas.filter((f) => f.estado === 'pagada').length,
+      rechazadas: filas.filter((f) => f.estado === 'rechazada').length,
+      ingresos: filas
+        .filter((f) => f.estado === 'pagada')
+        .reduce((a, f) => a + (f.total_cents || 0), 0),
+    };
+    productos = { total: p.count ?? 0, activos: pa.count ?? 0 };
+    recientes = filas.slice(0, 8);
+  } catch (e) {
+    error = 'No pudimos leer los datos: ' + (e as Error).message;
+  }
+}
+---
+
+<AdminLayout titulo="Inicio" activa="inicio">
+  <header class="tit">
+    <span class="hand kicker">Inicio</span>
+    <h1 class="display">Resumen del negocio</h1>
+  </header>
+
+  {error && <p class="alerta" role="alert">{error}</p>}
+
+  <div class="stats">
+    <article class="stat stat--alerta">
+      <span class="stat__n display">{stats.pendientes}</span>
+      <span class="stat__l">Pedidos por confirmar</span>
+      <a href="/admin/pedidos?estado=pendiente">Ver pendientes →</a>
+    </article>
+
+    <article class="stat">
+      <span class="stat__n display">{stats.pagadas}</span>
+      <span class="stat__l">Pedidos pagados</span>
+      <a href="/admin/pedidos?estado=pagada">Ver pagados →</a>
+    </article>
+
+    <article class="stat">
+      <span class="stat__n display">{money(stats.ingresos)}</span>
+      <span class="stat__l">Ingresos confirmados</span>
+      <a href="/admin/pedidos?estado=pagada">Ver pedidos →</a>
+    </article>
+
+    <article class="stat">
+      <span class="stat__n display">{productos.activos}<em>/{productos.total}</em></span>
+      <span class="stat__l">Productos publicados</span>
+      <a href="/admin/productos">Gestionar →</a>
+    </article>
+  </div>
+
+  <section class="bloque">
+    <div class="bloque__head">
+      <h2 class="display">Últimos pedidos</h2>
+      <a href="/admin/pedidos">Ver todos ({stats.total})</a>
+    </div>
+
+    {
+      recientes.length === 0 ? (
+        <p class="vacio">Todavía no hay pedidos. Cuando alguien compre en línea o pagues un pedido, aparecerá aquí.</p>
+      ) : (
+        <div class="tabla-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Referencia</th>
+                <th>Cliente</th>
+                <th>Unid.</th>
+                <th>Total</th>
+                <th>Fecha</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              {recientes.map((f) => (
+                <tr>
+                  <td class="mono">{f.referencia}</td>
+                  <td>{f.cliente?.nombre ?? '—'}</td>
+                  <td class="num">{f.unidades}</td>
+                  <td class="num">{money(f.total_cents || 0)}</td>
+                  <td class="fecha">{fecha(f.created_at)}</td>
+                  <td>
+                    <span class={`badge badge--${f.estado}`}>{f.estado}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )
+    }
+  </section>
+
+  <section class="bloque accesos">
+    <h2 class="display">Accesos rápidos</h2>
+    <div class="accesos__g">
+      <a class="acceso" href="/admin/productos">
+        <strong>Agregar producto</strong>
+        <span>Precios, imágenes y presentaciones</span>
+      </a>
+      <a class="acceso" href="/admin/pedidos">
+        <strong>Revisar pedidos</strong>
+        <span>Confirma pagos y cambia estados</span>
+      </a>
+      <a class="acceso" href="/" target="_blank" rel="noopener noreferrer">
+        <strong>Ver la landing</strong>
+        <span>Cómo ven tus clientes el sitio</span>
+      </a>
+    </div>
+  </section>
+</AdminLayout>
+
+<style>
+  .tit {
+    margin-bottom: 24px;
+  }
+  .kicker {
+    display: block;
+    font-size: 25px;
+    line-height: 1;
+    color: var(--purple);
+  }
+  h1 {
+    margin: 4px 0 0;
+    font-size: clamp(28px, 4vw, 40px);
+    line-height: 1.05;
+    font-weight: 400;
+  }
+
+  .alerta {
+    margin: 0 0 22px;
+    padding: 14px 16px;
+    background: rgba(240, 76, 67, 0.12);
+    border: 2.5px dashed rgba(240, 76, 67, 0.55);
+    border-radius: 16px;
+    font-size: 14px;
+    font-weight: 800;
+    line-height: 1.5;
+  }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+    gap: 16px;
+    margin-bottom: 34px;
+  }
+  .stat {
+    background: var(--card);
+    border: 2.5px dashed rgba(42, 18, 48, 0.4);
+    border-radius: 22px;
+    padding: 20px 18px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    transition:
+      transform 0.25s ease,
+      box-shadow 0.25s ease;
+  }
+  .stat:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 14px 26px rgba(42, 18, 48, 0.14);
+  }
+  .stat--alerta {
+    background: #fff4ef;
+    border-color: rgba(240, 76, 67, 0.6);
+  }
+  .stat__n {
+    font-size: 40px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  .stat--alerta .stat__n {
+    color: var(--coral);
+  }
+  .stat__n em {
+    font-style: normal;
+    font-size: 21px;
+    color: #8a7090;
+  }
+  .stat__l {
+    font-size: 13px;
+    font-weight: 800;
+    color: #6a4a70;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .stat a {
+    margin-top: 7px;
+    font-size: 13.5px;
+    font-weight: 900;
+    color: var(--purple);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .bloque {
+    margin-bottom: 34px;
+  }
+  .bloque__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 2.5px dashed rgba(42, 18, 48, 0.35);
+  }
+  .bloque h2 {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 400;
+  }
+  .bloque__head a {
+    font-size: 13.5px;
+    font-weight: 900;
+    color: var(--purple);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .vacio {
+    margin: 0;
+    padding: 26px 20px;
+    text-align: center;
+    background: var(--card);
+    border: 2.5px dashed rgba(42, 18, 48, 0.35);
+    border-radius: 18px;
+    font-size: 14.5px;
+    font-weight: 600;
+    line-height: 1.6;
+    color: #6a4a70;
+  }
+
+  .tabla-wrap {
+    overflow-x: auto;
+    background: var(--card);
+    border: 2.5px dashed rgba(42, 18, 48, 0.4);
+    border-radius: 20px;
+    padding: 6px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+    min-width: 620px;
+  }
+  th {
+    text-align: left;
+    font-size: 11.5px;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #6a4a70;
+    padding: 12px 12px 9px;
+    border-bottom: 2px dashed rgba(42, 18, 48, 0.3);
+  }
+  td {
+    padding: 11px 12px;
+    font-weight: 700;
+    border-bottom: 1.5px dotted rgba(42, 18, 48, 0.16);
+  }
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  tbody tr:hover td {
+    background: rgba(247, 135, 69, 0.08);
+  }
+  .mono {
+    font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+    font-size: 12.5px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+  }
+  .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .fecha {
+    font-size: 12.5px;
+    color: #6a4a70;
+    white-space: nowrap;
+  }
+
+  .badge {
+    display: inline-block;
+    font-size: 11.5px;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 2px solid var(--ink);
+    white-space: nowrap;
+  }
+  .badge--pendiente {
+    background: var(--orange);
+    color: var(--ink);
+  }
+  .badge--pagada {
+    background: #b6e3a8;
+    color: var(--ink);
+  }
+  .badge--rechazada {
+    background: var(--coral);
+    color: #fff;
+  }
+
+  .accesos h2 {
+    margin: 0 0 14px;
+    font-size: 24px;
+    font-weight: 400;
+    padding-bottom: 10px;
+    border-bottom: 2.5px dashed rgba(42, 18, 48, 0.35);
+  }
+  .accesos__g {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+    gap: 14px;
+  }
+  .acceso {
+    background: var(--card);
+    border: 2.5px dashed rgba(42, 18, 48, 0.4);
+    border-radius: 18px;
+    padding: 17px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    transition:
+      transform 0.22s ease,
+      border-color 0.22s ease,
+      box-shadow 0.22s ease;
+  }
+  .acceso:hover {
+    transform: translateY(-4px);
+    border-color: rgba(42, 18, 48, 0.75);
+    box-shadow: 0 12px 24px rgba(42, 18, 48, 0.14);
+  }
+  .acceso strong {
+    font-size: 16px;
+    font-weight: 900;
+    color: var(--purple);
+  }
+  .acceso span {
+    font-size: 13px;
+    font-weight: 600;
+    color: #6a4a70;
+    line-height: 1.5;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stat,
+    .acceso {
+      transition: none;
+    }
+  }
+</style>

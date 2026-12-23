@@ -1,10 +1,12 @@
 export interface Presentacion {
+  id?: string; // id en la BD (opcional en el catálogo estático de respaldo)
   size: string;
   unit: string; // valor unitario
   mayor?: string; // valor al por mayor (desde 6 unidades)
 }
 
 export interface Producto {
+  id?: string; // id en la BD (opcional en el catálogo estático de respaldo)
   title: string;
   bg: string; // color de fondo del recuadro (coincide con la imagen)
   img: string;
