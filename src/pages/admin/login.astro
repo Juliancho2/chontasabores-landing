@@ -44,13 +44,54 @@ const aviso =
           </label>
           <label>
             Contraseña
-            <input
-              type="password"
-              name="password"
-              autocomplete="current-password"
-              required
-              placeholder="••••••••"
-            />
+            <span class="pass">
+              <input
+                type="password"
+                name="password"
+                id="pass"
+                autocomplete="current-password"
+                required
+                placeholder="••••••••"
+              />
+              <button
+                type="button"
+                class="ojo"
+                data-ojo
+                aria-label="Mostrar contraseña"
+                aria-controls="pass"
+              >
+                <svg
+                  class="ico ico-ver"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                <svg
+                  class="ico ico-no"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19" />
+                  <path d="M6.61 6.61A18.15 18.15 0 0 0 2 12s3.5 8 10 8a9.12 9.12 0 0 0 5.39-1.61" />
+                  <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                  <path d="m2 2 20 20" />
+                </svg>
+              </button>
+            </span>
           </label>
 
           <p class="err" data-err role="alert" hidden></p>
@@ -65,6 +106,17 @@ const aviso =
     <script>
       const form = document.querySelector<HTMLFormElement>('[data-login]');
       const err = document.querySelector<HTMLElement>('[data-err]');
+      const ojo = document.querySelector<HTMLButtonElement>('[data-ojo]');
+      const pass = document.querySelector<HTMLInputElement>('#pass');
+
+      // Mostrar / ocultar la contraseña.
+      ojo?.addEventListener('click', () => {
+        if (!pass) return;
+        const ahoraSeVe = pass.type === 'password';
+        pass.type = ahoraSeVe ? 'text' : 'password';
+        ojo.classList.toggle('ver', ahoraSeVe);
+        ojo.setAttribute('aria-label', ahoraSeVe ? 'Ocultar contraseña' : 'Mostrar contraseña');
+      });
 
       form?.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -203,6 +255,57 @@ const aviso =
         box-shadow: 0 0 0 3px rgba(63, 30, 109, 0.18);
       }
 
+      /* --- mostrar / ocultar contraseña --- */
+      .pass {
+        position: relative;
+        display: block;
+      }
+      .pass input {
+        width: 100%;
+        padding-right: 48px;
+      }
+      .ojo {
+        position: absolute;
+        top: 50%;
+        right: 6px;
+        transform: translateY(-50%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 40px;
+        height: 40px;
+        padding: 0;
+        border: 0;
+        border-radius: 10px;
+        background: transparent;
+        color: #6a4a70;
+        cursor: pointer;
+        transition:
+          color 0.15s ease,
+          background-color 0.15s ease;
+      }
+      .ojo:hover {
+        color: var(--purple);
+        background: rgba(63, 30, 109, 0.1);
+      }
+      .ojo:focus-visible {
+        outline: 3px solid var(--coral);
+        outline-offset: -2px;
+      }
+      .ojo .ico {
+        width: 20px;
+        height: 20px;
+      }
+      .ojo .ico-no {
+        display: none;
+      }
+      .ojo.ver .ico-ver {
+        display: none;
+      }
+      .ojo.ver .ico-no {
+        display: block;
+      }
+
       .err {
         margin: 0;
         font-size: 13.5px;
@@ -256,6 +359,7 @@ const aviso =
 
       @media (prefers-reduced-motion: reduce) {
         .entrar,
+        .ojo,
         input {
           transition: none;
         }
