@@ -43,7 +43,8 @@ export interface LinkPago {
  */
 export async function crearLinkDePago(opts: {
   referencia: string;
-  totalCents: number;
+  /** Total en PESOS (los precios del catálogo). Wompi exige centavos. */
+  totalPesos: number;
   redirectUrl: string;
   descripcion: string;
 }): Promise<LinkPago> {
@@ -62,7 +63,8 @@ export async function crearLinkDePago(opts: {
       single_use: true,
       collect_shipping: false,
       currency: 'COP',
-      amount_in_cents: opts.totalCents,
+      // Pesos → centavos (Wompi valida el monto en centavos, mínimo 150000).
+      amount_in_cents: Math.round(opts.totalPesos * 100),
       redirect_url: opts.redirectUrl,
     }),
   });
@@ -74,6 +76,11 @@ export async function crearLinkDePago(opts: {
 
   const id = body?.data?.id;
   if (!res.ok || !id) {
+    const detalle =
+      body && typeof body === 'object' && 'error' in body
+        ? JSON.stringify((body as { error: unknown }).error)
+        : JSON.stringify(body);
+    console.error(`[wompi] payment_links ${res.status}: ${detalle}`);
     throw new Error(body?.error?.message || `WOMPI_ERROR_${res.status}`);
   }
   return { linkId: String(id), url: `https://checkout.wompi.co/l/${id}` };

@@ -27,7 +27,9 @@ for (const p of productos) {
 }
 
 const emailOk = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
-const MINIMO_CENTS = 2000; // mínimo práctico de Wompi
+// Los montos del catálogo van en PESOS. Wompi exige mínimo 150000 centavos
+// (= $1.500); usamos $2.000 como mínimo práctico.
+const MINIMO_PESOS = 2000;
 
 interface Peticion {
   items?: Array<{ k?: unknown; qty?: unknown }>;
@@ -75,12 +77,12 @@ export const POST: APIRoute = async ({ request, url }) => {
   }
 
   const unidades = lineas.reduce((a, l) => a + l.qty, 0);
-  const totalCents = lineas.reduce(
+  const totalPesos = lineas.reduce(
     (a, l) => a + (l.mayor > 0 && l.qty >= 6 ? l.mayor : l.unit) * l.qty,
     0,
   );
   if (unidades > 200) return json(400, { error: 'Máximo 200 unidades por pedido.' });
-  if (totalCents < MINIMO_CENTS) return json(400, { error: 'El mínimo para pagar en línea es $2.000.' });
+  if (totalPesos < MINIMO_PESOS) return json(400, { error: 'El mínimo para pagar en línea es $2.000.' });
 
   const referencia =
     'CS' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
@@ -93,7 +95,9 @@ export const POST: APIRoute = async ({ request, url }) => {
       items: lineas,
       cliente: { nombre, celular, email, ciudad, nota },
       unidades,
-      total_cents: totalCents,
+      // Ojo: la columna se llama total_cents pero guarda PESOS (así la
+      // muestra la página de resultado). No cambiar sin migrar la BD.
+      total_cents: totalPesos,
       payment_link_id: null,
       transaccion_id: null,
     });
@@ -105,7 +109,7 @@ export const POST: APIRoute = async ({ request, url }) => {
   try {
     const link = await crearLinkDePago({
       referencia,
-      totalCents,
+      totalPesos,
       redirectUrl: `${base}/pago/resultado?ref=${referencia}`,
       descripcion: lineas
         .map((l) => `${l.qty} x ${l.nombre} (${l.size})`)
