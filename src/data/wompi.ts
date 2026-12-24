@@ -21,7 +21,7 @@ export interface WompiCfg {
 export function wompiCfg(): WompiCfg | null {
   const privateKey = env('WOMPI_PRIVATE_KEY');
   if (!privateKey) return null;
-  const sandbox = privateKey.includes('test') || privateKey.startsWith('prv_test');
+  const sandbox = privateKey.startsWith('prv_test_') || privateKey.startsWith('prv_test');
   return {
     base: sandbox
       ? 'https://sandbox.wompi.co/v1'
