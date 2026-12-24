@@ -6,7 +6,7 @@ export const env = (k: string): string => {
     .env?.[k];
   const desdeProcess =
     typeof process !== 'undefined' ? process.env?.[k] : undefined;
-  const v = desdeMeta ?? desdeProcess;
+  const v = desdeProcess || desdeMeta;
   return typeof v === 'string' ? v.trim() : '';
 };
 
