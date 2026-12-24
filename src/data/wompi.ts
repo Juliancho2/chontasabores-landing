@@ -21,7 +21,7 @@ export interface WompiCfg {
 export function wompiCfg(): WompiCfg | null {
   const privateKey = env('WOMPI_PRIVATE_KEY');
   if (!privateKey) return null;
-  const sandbox = privateKey.startsWith('prv_test_') || privateKey.startsWith('prv_test');
+  const sandbox = privateKey.startsWith('prv_test_')
   return {
     base: sandbox
       ? 'https://sandbox.wompi.co/v1'
@@ -50,7 +50,7 @@ export async function crearLinkDePago(opts: {
 }): Promise<LinkPago> {
   const cfg = wompiCfg();
   if (!cfg) throw new Error('WOMPI_SIN_LLAVES');
-
+  console.log('[wompi debug]', cfg.base, cfg.privateKey.slice(0, 9), cfg.privateKey.slice(-4), cfg.privateKey.length);
   const res = await fetch(`${cfg.base}/payment_links`, {
     method: 'POST',
     headers: {
